@@ -74,85 +74,108 @@ HTML_TEMPLATE = r"""
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="refresh" content="30">
-<title>{{ project_name }} - Control Panel</title>
+<title>{{ project_name }} - Live Signals</title>
 <style>
 :root{color-scheme:dark}
-*{box-sizing:border-box}
-body{margin:0;min-height:100vh;padding:24px;display:flex;align-items:center;justify-content:center;
-background:radial-gradient(circle at top,#172554,#070b13 58%);color:#e5edf8;
-font-family:system-ui,-apple-system,Segoe UI,sans-serif}
-.card{width:100%;max-width:620px;background:rgba(15,23,42,.94);border:1px solid #334155;
-border-radius:20px;padding:24px;box-shadow:0 20px 60px #0008}
-h1{text-align:center;color:#38bdf8;font-size:clamp(22px,5vw,30px);margin:0}
-.sub{text-align:center;color:#94a3b8;font-size:13px;margin:8px 0 22px}
-.badge{padding:11px;border-radius:10px;text-align:center;font-weight:700;margin-bottom:18px}
-.running{background:#064e3b;color:#6ee7b7}.stopped{background:#7f1d1d;color:#fecaca}
-.safe{background:#78350f;color:#fde68a}
-.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
-.item{background:#080f1f;border:1px solid #243247;border-radius:12px;padding:13px;min-width:0}
-.label{font-size:12px;color:#94a3b8;display:block;margin-bottom:7px}
-.value{font-size:15px;font-weight:700;overflow-wrap:anywhere}
-.value.green{color:#4ade80}.value.red{color:#f87171}.value.yellow{color:#facc15}
-.error{color:#fca5a5;background:#450a0a;border-radius:10px;padding:12px;margin-top:14px;font-size:13px;overflow-wrap:anywhere}
-.notice{font-size:12px;line-height:1.6;color:#cbd5e1;background:#111827;border:1px solid #374151;border-radius:10px;padding:12px;margin-top:14px}
-.actions{display:flex;gap:10px;margin-top:18px}
-button{width:100%;padding:13px;border:0;border-radius:10px;font-weight:800;font-size:14px;cursor:pointer}
-.start{background:#16a34a;color:white}.stop{background:#dc2626;color:white}
-.footer{text-align:center;color:#64748b;font-size:12px;margin-top:18px}
-@media(max-width:430px){body{padding:12px}.card{padding:16px}.grid{grid-template-columns:1fr}.actions{flex-direction:column}}
+*{box-sizing:border-box;margin:0;padding:0}
+body{min-height:100vh;padding:18px 14px 30px;color:#e5edf8;font-family:system-ui,-apple-system,Segoe UI,sans-serif;
+background:radial-gradient(900px 500px at 15% -10%,#1d4ed8 0%,transparent 55%),radial-gradient(800px 500px at 90% 0%,#7c3aed 0%,transparent 50%),linear-gradient(180deg,#070b13,#0b1120)}
+.wrap{max-width:680px;margin:0 auto}
+.hero{text-align:center;padding:22px 16px 6px}
+.logo{font-size:40px;filter:drop-shadow(0 6px 18px #38bdf866)}
+h1{font-size:clamp(24px,6vw,34px);font-weight:800;letter-spacing:.4px;background:linear-gradient(90deg,#38bdf8,#a78bfa,#f472b6);-webkit-background-clip:text;background-clip:text;color:transparent}
+.sub{color:#94a3b8;font-size:13px;margin-top:6px}
+.live{display:inline-flex;align-items:center;gap:8px;margin-top:14px;padding:7px 16px;border-radius:999px;font-weight:700;font-size:13px;border:1px solid}
+.live.on{background:#064e3b;color:#6ee7b7;border-color:#059669}
+.live.off{background:#7f1d1d;color:#fecaca;border-color:#b91c1c}
+.live.safe{background:#78350f;color:#fde68a;border-color:#d97706}
+.dot{width:9px;height:9px;border-radius:50%;background:currentColor;animation:pulse 1.2s infinite}
+@keyframes pulse{0%{opacity:1}50%{opacity:.25}100%{opacity:1}}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:18px}
+@media(max-width:560px){.stats{grid-template-columns:repeat(2,1fr)}}
+.stat{background:rgba(15,23,42,.72);border:1px solid #263449;border-radius:16px;padding:13px 10px;text-align:center;backdrop-filter:blur(8px)}
+.stat .k{font-size:11px;color:#8ea3bd;text-transform:uppercase;letter-spacing:.6px}
+.stat .v{font-size:20px;font-weight:800;margin-top:5px}
+.green{color:#34d399}.red{color:#f87171}.yellow{color:#fbbf24}.blue{color:#38bdf8}
+h2{margin:24px 2px 12px;font-size:19px;color:#e2e8f0}
+.sig{background:rgba(13,20,36,.85);border:1px solid #263449;border-radius:18px;padding:14px 16px;margin-bottom:12px;position:relative;overflow:hidden}
+.sig:before{content:"";position:absolute;left:0;top:0;bottom:0;width:5px}
+.sig.call:before{background:linear-gradient(180deg,#22c55e,#16a34a)}
+.sig.put:before{background:linear-gradient(180deg,#ef4444,#b91c1c)}
+.sig-top{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+.dir{font-size:19px;font-weight:800;padding:5px 14px;border-radius:999px}
+.dir.call{background:#052e16;color:#4ade80;border:1px solid #15803d}
+.dir.put{background:#2a0a0a;color:#f87171;border:1px solid #b91c1c}
+.res{font-size:13px;font-weight:800;padding:5px 12px;border-radius:999px;border:1px solid}
+.res.WIN{background:#052e16;color:#4ade80;border-color:#15803d}
+.res.LOSS{background:#2a0a0a;color:#f87171;border-color:#b91c1c}
+.res.DRAW{background:#27200a;color:#fbbf24;border-color:#a16207}
+.res.PENDING{background:#111827;color:#93c5fd;border-color:#334155;animation:pulse 1.4s infinite}
+.res.UNAVAILABLE{background:#111827;color:#94a3b8;border-color:#334155}
+.price{margin-top:10px;font-size:16.5px;font-weight:700;color:#f1f5f9}
+.price .arr{color:#64748b;padding:0 4px}
+.meta{margin-top:7px;color:#8ea3bd;font-size:12.5px;line-height:1.65}
+.meta b{color:#cbd5e1}
+.empty{background:rgba(13,20,36,.7);border:1px dashed #334155;border-radius:18px;padding:26px 16px;text-align:center;color:#94a3b8}
+.error{margin-top:14px;background:#450a0a;border:1px solid #b91c1c;color:#fecaca;border-radius:12px;padding:11px 13px;font-size:13.5px}
+.notice{margin-top:14px;background:rgba(13,20,36,.7);border:1px solid #263449;color:#94a3b8;border-radius:12px;padding:11px 13px;font-size:13px;text-align:center}
+.actions{margin-top:16px;text-align:center}
+.actions button{border:0;cursor:pointer;font-weight:800;font-size:15px;padding:12px 30px;border-radius:999px;color:#fff}
+.actions button.stop{background:linear-gradient(90deg,#dc2626,#b91c1c)}
+.actions button.start{background:linear-gradient(90deg,#059669,#16a34a)}
+.footer{text-align:center;color:#64748b;font-size:12.5px;margin-top:22px}
 </style>
 </head>
 <body>
-<div class="card">
+<div class="wrap">
+<div class="hero">
+<div class="logo">⚡</div>
 <h1>{{ project_name }}</h1>
-<div class="sub">Developer: {{ developer }} · Binance Public API</div>
+<div class="sub">Developer: {{ developer }} · Binance Public API · 2-Min Expiry Signals</div>
 {% if state.safe_mode %}
-<div class="badge safe">SAFE MODE ENABLED</div>
+<span class="live safe"><span class="dot"></span>SAFE MODE</span>
 {% elif state.running %}
-<div class="badge running">● ENGINE RUNNING</div>
+<span class="live on"><span class="dot"></span>ENGINE LIVE</span>
 {% else %}
-<div class="badge stopped">● ENGINE STOPPED</div>
+<span class="live off"><span class="dot"></span>ENGINE STOPPED</span>
 {% endif %}
-<div class="grid">
-<div class="item"><span class="label">Symbol</span><div class="value">{{ symbol }}</div></div>
-<div class="item"><span class="label">Latest candle (UTC)</span><div class="value">{{ state.last_data_timestamp }}</div></div>
-<div class="item"><span class="label">Fetch latency</span><div class="value">{{ state.latency_ms }} ms</div></div>
-<div class="item"><span class="label">Last signal</span><div class="value">{{ state.last_signal or "None" }}</div></div>
-<div class="item"><span class="label">Signals sent</span><div class="value">{{ state.total_signals }}</div></div>
-<div class="item"><span class="label">Win Rate</span><div class="value {% if state.win_rate >= 60 %}green{% elif state.win_rate >= 40 %}yellow{% else %}red{% endif %}">{{ "%.1f"|format(state.win_rate) }}%</div></div>
-<div class="item"><span class="label">WIN / LOSS / DRAW</span><div class="value"><span class="green">{{ state.wins }}</span> / <span class="red">{{ state.losses }}</span> / <span class="yellow">{{ state.draws }}</span></div></div>
-<div class="item"><span class="label">Last result</span><div class="value {% if 'WIN' in state.last_result %}green{% elif 'LOSS' in state.last_result %}red{% else %}yellow{% endif %}">{{ state.last_result }}</div></div>
-<div class="item" style="grid-column:1/-1"><span class="label">Result detail</span><div class="value">{{ state.last_result_detail }}</div></div>
 </div>
-<h2 style="text-align:center;color:#38bdf8;font-size:19px;margin:22px 0 10px">📡 Live Signals</h2>
+
+<div class="stats">
+<div class="stat"><div class="k">Win Rate</div><div class="v {% if state.win_rate >= 60 %}green{% elif state.win_rate >= 40 %}yellow{% else %}red{% endif %}">{{ "%.1f"|format(state.win_rate) }}%</div></div>
+<div class="stat"><div class="k">W / L / D</div><div class="v"><span class="green">{{ state.wins }}</span> / <span class="red">{{ state.losses }}</span> / <span class="yellow">{{ state.draws }}</span></div></div>
+<div class="stat"><div class="k">Signals Sent</div><div class="v blue">{{ state.total_signals }}</div></div>
+<div class="stat"><div class="k">Symbol</div><div class="v" style="font-size:16px">{{ symbol }}</div></div>
+<div class="stat"><div class="k">Last Signal</div><div class="v" style="font-size:14.5px">{{ state.last_signal or "—" }}</div></div>
+<div class="stat"><div class="k">Last Result</div><div class="v {% if 'WIN' in state.last_result %}green{% elif 'LOSS' in state.last_result %}red{% else %}yellow{% endif %}" style="font-size:16px">{{ state.last_result }}</div></div>
+<div class="stat"><div class="k">Latency</div><div class="v" style="font-size:16px">{{ state.latency_ms }} ms</div></div>
+<div class="stat"><div class="k">Latest Candle</div><div class="v" style="font-size:12.5px">{{ state.last_data_timestamp }}</div></div>
+</div>
+
+{% if state.last_error %}<div class="error">⚠ {{ state.last_error }}</div>{% endif %}
+
+<h2>📡 Live Signals</h2>
 {% if history %}
-<div style="display:flex;flex-direction:column;gap:8px">
 {% for s in history %}
-<div style="background:#080f1f;border:1px solid #1e293b;border-radius:12px;padding:10px 12px">
-<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
-<b>{{ s.direction }}</b>
-<span class="{% if s.result=='WIN' %}green{% elif s.result=='LOSS' %}red{% else %}yellow{% endif %}" style="font-weight:700">{{ s.result }}</span>
-</div>
-<div style="color:#94a3b8;font-size:12.5px;margin-top:4px">{{ s.symbol }} · Entry {{ "%.5f"|format(s.entry) }}{% if s.exit %} → Exit {{ "%.5f"|format(s.exit) }}{% endif %} · Expiry {{ s.expiry }}</div>
-<div style="color:#64748b;font-size:12px;margin-top:2px">{{ s.time }} · Backtest WR {{ s.backtest_win_rate }}% · RSI {{ s.rsi }} · Stoch {{ s.stoch }}</div>
+<div class="sig {{ 'call' if 'CALL' in s.direction else 'put' }}">
+<div class="sig-top"><span class="dir {{ 'call' if 'CALL' in s.direction else 'put' }}">{{ s.direction }}</span><span class="res {{ s.result }}">{{ '⏳ ' if s.result=='PENDING' else '' }}{{ s.result }}</span></div>
+<div class="price">{{ s.symbol }} · {{ "%.5f"|format(s.entry) }}{% if s.exit %}<span class="arr">→</span>{{ "%.5f"|format(s.exit) }}{% endif %}</div>
+<div class="meta">🕒 <b>{{ s.time }}</b> · ⏳ Expiry <b>{{ s.expiry }}</b> · 🎯 Backtest WR <b>{{ s.backtest_win_rate }}%</b><br>RSI <b>{{ s.rsi }}</b> · Stoch <b>{{ s.stoch }}</b></div>
 </div>
 {% endfor %}
-</div>
 {% else %}
-<div class="notice">No signals yet this session — new signals will appear here automatically (page refreshes every 30s).</div>
+<div class="empty">📭 এখনো কোনো সিগন্যাল আসেনি — ইঞ্জিন চালু থাকলে নতুন সিগন্যাল এখানে সুন্দর বক্সে দেখাবে (পেজ প্রতি ৩০ সেকেন্ডে অটো-রিফ্রেশ হয়)।</div>
 {% endif %}
-{% if state.last_error %}<div class="error">⚠ {{ state.last_error }}</div>{% endif %}
+
 {% if control_secret %}
 <form method="post" action="/control" class="actions">
 <input type="hidden" name="secret" value="{{ control_secret }}">
-<button name="action" value="{{ 'stop' if state.running else 'start' }}" class="{{ 'stop' if state.running else 'start' }}">
-{{ 'Stop Engine' if state.running else 'Start Engine' }}
-</button>
+<button name="action" value="{{ 'stop' if state.running else 'start' }}" class="{{ 'stop' if state.running else 'start' }}">{{ '⏹ Stop Engine' if state.running else '▶ Start Engine' }}</button>
 </form>
 {% else %}
 <div class="notice">Set CONTROL_SECRET in environment variables to enable protected Start/Stop controls.</div>
 {% endif %}
-<div class="notice"><b>Data:</b> Binance public klines (no API key needed). <b>Settlement:</b> strict close vs close comparison at 2-min expiry.</div>
+<div class="notice"><b>Data:</b> Binance public klines (no API key needed). <b>Settlement:</b> strict close vs close at 2-min expiry.</div>
 <div class="footer">{{ developer }} · {{ project_name }}</div>
 </div>
 </body></html>
@@ -473,6 +496,19 @@ def background_engine():
             with state_lock:
                 engine_state["last_error"] = str(exc)
             stop_event.wait(15)
+
+
+@app.before_request
+def _ensure_engine_running():
+    """Start/restart the engine inside the serving worker process.
+
+    If the app was imported in a master process and then forked (e.g.
+    gunicorn --preload), the import-time thread does not survive the fork;
+    this hook revives it in the worker that actually serves requests.
+    """
+    t = _engine_thread
+    if t is None or not t.is_alive():
+        start_engine_once()
 
 @app.route("/")
 def home():
