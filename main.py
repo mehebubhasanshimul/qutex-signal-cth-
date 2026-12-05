@@ -500,7 +500,9 @@ def api_signals():
 def health():
     with state_lock:
         return {"status": "ok", "running": engine_state["running"],
-                "last_error": engine_state["last_error"]}
+                "last_error": engine_state["last_error"],
+                "engine_alive": bool(_engine_thread and _engine_thread.is_alive()),
+                "total_signals": engine_state["total_signals"]}
 
 @app.route("/control", methods=["POST"])
 def control():
@@ -527,8 +529,10 @@ def start_engine_once():
         _engine_thread = threading.Thread(target=background_engine, name="signal-engine", daemon=True)
         _engine_thread.start()
 
-if os.getenv("RENDER") or os.getenv("WERKZEUG_RUN_MAIN") == "true":
-    start_engine_once()
+# Start the engine unconditionally at import time. Gunicorn imports this
+# module in the worker, so relying on env flags (RENDER etc.) can leave the
+# engine thread never started while the web panel still reports running.
+start_engine_once()
 
 if __name__ == "__main__":
     start_engine_once()
