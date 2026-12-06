@@ -24,8 +24,18 @@ CONTROL_SECRET = os.getenv("CONTROL_SECRET", "").strip()
 SIGNAL_GIF_URL = "https://media.giphy.com/media/w4zX4PfkQmZ4xeG7ny/giphy.gif"
 RESULT_GIF_URL = "https://media.giphy.com/media/WWIvZaHUJEOWi5UhGV/giphy.gif"
 
-# Binance public API - no auth required for klines
-BINANCE_BASE = "https://api.binance.com"
+# Binance public API - no auth required for klines.
+# NOTE: api.binance.com returns 451 "restricted location" from Render (US
+# region) and several other regions, which left the dashboard showing
+# "Market data unavailable" with 0 signals. data-api.binance.vision is
+# Binance's public market-data mirror with the same klines API, so try it
+# first and fall back to the other hosts.
+BINANCE_BASES = [
+    "https://data-api.binance.vision",
+    "https://api.binance.com",
+    "https://api.binance.us",
+]
+BINANCE_BASE = BINANCE_BASES[0]
 SYMBOL = os.getenv("BINANCE_SYMBOL", "BTCUSDT")  # Binance format: no separator
 EXPIRY_SECONDS = 120
 LOOP_PAUSE_SECONDS = 60
@@ -218,14 +228,24 @@ def send_telegram(text, animation_url=None):
 def fetch_binance_klines(limit=100):
     """Public endpoint - no API key required."""
     started = time.monotonic()
+    raw = None
+    last_exc = None
+    for base in BINANCE_BASES:
+        try:
+            r = requests.get(
+                f"{base}/api/v3/klines",
+                params={"symbol": SYMBOL, "interval": DATA_INTERVAL, "limit": limit},
+                timeout=15,
+            )
+            r.raise_for_status()
+            raw = r.json()
+            break
+        except Exception as exc:  # try the next mirror
+            last_exc = exc
+            logger.warning("Binance fetch failed on %s: %s", base, exc)
     try:
-        r = requests.get(
-            f"{BINANCE_BASE}/api/v3/klines",
-            params={"symbol": SYMBOL, "interval": DATA_INTERVAL, "limit": limit},
-            timeout=15,
-        )
-        r.raise_for_status()
-        raw = r.json()
+        if raw is None:
+            raise ValueError(f"All Binance hosts failed: {last_exc}")
         if not raw:
             raise ValueError("Empty klines response")
 
