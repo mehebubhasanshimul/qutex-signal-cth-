@@ -1,4 +1,5 @@
 import os
+import re
 import time
 import logging
 import threading
@@ -15,6 +16,7 @@ from flask import Flask, render_template_string, request, redirect, url_for, abo
 # =========================================================
 
 PROJECT_NAME = "Qutex Signal CTH"
+VERSION = "2.0.0"
 DEVELOPER_CREDIT = "@SHADOW_JOKER_CTH"
 
 TELEGRAM_BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
@@ -40,6 +42,9 @@ SYMBOL = os.getenv("BINANCE_SYMBOL", "BTCUSDT")  # Binance format: no separator
 EXPIRY_SECONDS = 120
 LOOP_PAUSE_SECONDS = 60
 DATA_INTERVAL = "1m"
+TIMEFRAMES = ["1m", "5m", "15m"]
+KRAKEN_PAIR = {"BTCUSDT": "XBTUSD", "ETHUSDT": "ETHUSD"}.get(SYMBOL, "XBTUSD")
+COINBASE_PRODUCT = {"BTCUSDT": "BTC-USD", "ETHUSDT": "ETH-USD"}.get(SYMBOL, "BTC-USD")
 
 logging.basicConfig(
     level=os.getenv("LOG_LEVEL", "INFO"),
@@ -66,7 +71,11 @@ engine_state = {
     "last_result_detail": "—",
     "last_result_time": "Not available",
     "win_rate": 0.0,
-    "active_filters": "EMA + RSI + MACD + Stochastic",
+    "active_filters": "EMA + RSI + MACD + Stochastic + ATR",
+    "version": VERSION,
+    "telegram_status": "Unknown",
+    "last_indicators": None,
+    "last_confidence": None,
 }
 
 _engine_thread = None
@@ -141,7 +150,7 @@ h2{margin:24px 2px 12px;font-size:19px;color:#e2e8f0}
 <div class="hero">
 <div class="logo">⚡</div>
 <h1>{{ project_name }}</h1>
-<div class="sub">Developer: {{ developer }} · Binance Public API · 2-Min Expiry Signals</div>
+<div class="sub">Developer: {{ developer }} · v{{ version }} · Binance Public API · 2-Min Expiry Signals</div>
 {% if state.safe_mode %}
 <span class="live safe"><span class="dot"></span>SAFE MODE</span>
 {% elif state.running %}
@@ -162,6 +171,26 @@ h2{margin:24px 2px 12px;font-size:19px;color:#e2e8f0}
 <div class="stat"><div class="k">Latest Candle</div><div class="v" style="font-size:12.5px">{{ state.last_data_timestamp }}</div></div>
 </div>
 
+<h2>🎯 Accuracy (this session)</h2>
+<div class="stats">
+<div class="stat"><div class="k">Accuracy</div><div class="v {% if stats.accuracy is not none and stats.accuracy >= 55 %}green{% elif stats.accuracy is not none and stats.accuracy >= 45 %}yellow{% else %}red{% endif %}">{{ stats.accuracy if stats.accuracy is not none else "—" }}{% if stats.accuracy is not none %}%{% endif %}</div></div>
+<div class="stat"><div class="k">Last 10 / 20</div><div class="v" style="font-size:15px">{{ stats.accuracy_last10 if stats.accuracy_last10 is not none else "—" }}% / {{ stats.accuracy_last20 if stats.accuracy_last20 is not none else "—" }}%</div></div>
+<div class="stat"><div class="k">CALL / PUT Acc</div><div class="v" style="font-size:15px"><span class="green">{{ stats.call_accuracy if stats.call_accuracy is not none else "—" }}%</span> / <span class="red">{{ stats.put_accuracy if stats.put_accuracy is not none else "—" }}%</span></div></div>
+<div class="stat"><div class="k">Streak</div><div class="v" style="font-size:16px">{{ stats.streak }} {{ stats.streak_type or "" }}</div></div>
+<div class="stat"><div class="k">Settled</div><div class="v blue">{{ stats.settled }}</div></div>
+<div class="stat"><div class="k">Pending</div><div class="v yellow">{{ stats.pending }}</div></div>
+<div class="stat"><div class="k">Avg Move</div><div class="v" style="font-size:15px">{{ stats.avg_move_pct if stats.avg_move_pct is not none else "—" }}{% if stats.avg_move_pct is not none %}%{% endif %}</div></div>
+<div class="stat"><div class="k">Telegram</div><div class="v" style="font-size:14px">{{ state.telegram_status }}</div></div>
+</div>
+{% if state.last_indicators %}
+<h2>📊 Latest Indicators</h2>
+<div class="sig"><div class="meta" style="font-size:14px;line-height:1.9">
+🎯 Confidence <b>{{ state.last_indicators.confidence }}%</b> · {{ state.last_indicators.reasons|join(", ") }}<br>
+RSI <b>{{ state.last_indicators.rsi }}</b> · MACD Hist <b>{{ state.last_indicators.macd_hist }}</b> · Stoch K/D <b>{{ state.last_indicators.stoch_k }}/{{ state.last_indicators.stoch_d }}</b><br>
+EMA8 <b>{{ state.last_indicators.ema_fast }}</b> · EMA21 <b>{{ state.last_indicators.ema_slow }}</b> · ATR <b>{{ state.last_indicators.atr }}</b><br>
+{% if state.last_indicators.timeframes %}⏱ Timeframes: {% for tf, t in state.last_indicators.timeframes.items() %}<b>{{ tf }}</b> {{ t.trend or "—" }}{% if not loop.last %} · {% endif %}{% endfor %} · Source <b>{{ state.last_indicators.data_source }}</b>{% endif %}
+</div></div>
+{% endif %}
 {% if state.last_error %}<div class="error">⚠ {{ state.last_error }}</div>{% endif %}
 
 <h2>📡 Live Signals</h2>
@@ -170,22 +199,24 @@ h2{margin:24px 2px 12px;font-size:19px;color:#e2e8f0}
 <div class="sig {{ 'call' if 'CALL' in s.direction else 'put' }}">
 <div class="sig-top"><span class="dir {{ 'call' if 'CALL' in s.direction else 'put' }}">{{ s.direction }}</span><span class="res {{ s.result }}">{{ '⏳ ' if s.result=='PENDING' else '' }}{{ s.result }}</span></div>
 <div class="price">{{ s.symbol }} · {{ "%.5f"|format(s.entry) }}{% if s.exit %}<span class="arr">→</span>{{ "%.5f"|format(s.exit) }}{% endif %}</div>
-<div class="meta">🕒 <b>{{ s.time }}</b> · ⏳ Expiry <b>{{ s.expiry }}</b> · 🎯 Backtest WR <b>{{ s.backtest_win_rate }}%</b><br>RSI <b>{{ s.rsi }}</b> · Stoch <b>{{ s.stoch }}</b></div>
+<div class="meta">🕒 <b>{{ s.time }}</b> · ⏳ Expiry <b>{{ s.expiry }}</b>{% if s.move_pct is not none %} · Move <b>{{ "%+.4f"|format(s.move_pct) }}%</b>{% endif %}<br>
+🎯 Confidence <b>{{ s.confidence }}%</b> · Backtest WR <b>{{ s.backtest_win_rate }}%</b> · {{ s.reasons|join(", ") }}<br>
+RSI <b>{{ s.rsi }}</b> · MACD <b>{{ s.macd_hist }}</b> · Stoch <b>{{ s.stoch }}</b> · ATR <b>{{ s.atr }}</b></div>
 </div>
 {% endfor %}
 {% else %}
 <div class="empty">📭 এখনো কোনো সিগন্যাল আসেনি — ইঞ্জিন চালু থাকলে নতুন সিগন্যাল এখানে সুন্দর বক্সে দেখাবে (পেজ প্রতি ৩০ সেকেন্ডে অটো-রিফ্রেশ হয়)।</div>
 {% endif %}
 
-{% if control_secret %}
+{% if control_enabled %}
 <form method="post" action="/control" class="actions">
-<input type="hidden" name="secret" value="{{ control_secret }}">
+<input type="password" name="secret" placeholder="Control secret" autocomplete="current-password" style="padding:11px 14px;border-radius:999px;border:1px solid #334155;background:#0b1120;color:#e5edf8;margin-right:8px">
 <button name="action" value="{{ 'stop' if state.running else 'start' }}" class="{{ 'stop' if state.running else 'start' }}">{{ '⏹ Stop Engine' if state.running else '▶ Start Engine' }}</button>
 </form>
 {% else %}
 <div class="notice">Set CONTROL_SECRET in environment variables to enable protected Start/Stop controls.</div>
 {% endif %}
-<div class="notice"><b>Data:</b> Binance public klines (no API key needed). <b>Settlement:</b> strict close vs close at 2-min expiry.</div>
+<div class="notice"><b>Data:</b> Binance public klines. <b>Settlement:</b> entry close vs close at 2-min expiry. Session stats reset when the server restarts.<br>⚠ Educational signals only — past accuracy does not guarantee future results or profit. Trade at your own risk.</div>
 <div class="footer">{{ developer }} · {{ project_name }}</div>
 </div>
 </body></html>
@@ -193,6 +224,55 @@ h2{margin:24px 2px 12px;font-size:19px;color:#e2e8f0}
 
 def utc_now_text():
     return datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
+
+_TOKEN_RE = re.compile(r"\d{6,}:[A-Za-z0-9_-]{20,}")
+
+def redact(text):
+    """Strip anything token-shaped before it can reach logs or the UI."""
+    return _TOKEN_RE.sub("[redacted]", str(text))
+
+def safe_error(kind, exc=None):
+    """Public error text: category + HTTP status only, never raw exceptions,
+    URLs or credentials (a Telegram exception embeds the bot token)."""
+    status = getattr(getattr(exc, "response", None), "status_code", None)
+    if kind == "telegram":
+        return f"Telegram delivery failed (HTTP {status}). Check bot token in Render env." if status else "Telegram delivery failed. Check bot token in Render env."
+    if kind == "binance":
+        return "Market data unavailable (retrying automatically)."
+    return "Engine error (retrying automatically)."
+
+def compute_stats(history):
+    settled = [h for h in history if h.get("result") in ("WIN", "LOSS", "DRAW")]
+    wins = sum(1 for h in settled if h["result"] == "WIN")
+    losses = sum(1 for h in settled if h["result"] == "LOSS")
+    draws = sum(1 for h in settled if h["result"] == "DRAW")
+    decided = wins + losses
+    def acc(rows):
+        w = sum(1 for h in rows if h["result"] == "WIN")
+        l = sum(1 for h in rows if h["result"] == "LOSS")
+        return round(w / (w + l) * 100, 1) if (w + l) else None
+    streak, streak_type = 0, None
+    for h in settled:
+        if h["result"] == "DRAW":
+            continue
+        if streak_type is None:
+            streak_type, streak = h["result"], 1
+        elif h["result"] == streak_type:
+            streak += 1
+        else:
+            break
+    moves = [h["move_pct"] for h in settled if h.get("move_pct") is not None]
+    return {
+        "settled": len(settled), "wins": wins, "losses": losses, "draws": draws,
+        "accuracy": round(wins / decided * 100, 1) if decided else None,
+        "accuracy_last10": acc(settled[:10]),
+        "accuracy_last20": acc(settled[:20]),
+        "call_accuracy": acc([h for h in settled if "CALL" in h["direction"]]),
+        "put_accuracy": acc([h for h in settled if "PUT" in h["direction"]]),
+        "streak": streak, "streak_type": streak_type,
+        "avg_move_pct": round(sum(moves) / len(moves), 4) if moves else None,
+        "pending": sum(1 for h in history if h.get("result") == "PENDING"),
+    }
 
 def send_telegram(text, animation_url=None):
     if not TELEGRAM_BOT_TOKEN:
@@ -215,17 +295,79 @@ def send_telegram(text, animation_url=None):
                   "parse_mode": "HTML", "disable_web_page_preview": True},
             timeout=20,
         )
-        r.raise_for_status()
-        if not r.json().get("ok"):
-            raise RuntimeError(r.text[:300])
+        if not r.ok or not r.json().get("ok"):
+            raise requests.HTTPError(response=r)
+        with state_lock:
+            engine_state["telegram_status"] = "OK"
         return True
     except Exception as exc:
-        logger.exception("Telegram failed: %s", exc)
+        status = getattr(getattr(exc, "response", None), "status_code", None)
+        logger.warning("Telegram delivery failed (HTTP %s)", status)
         with state_lock:
-            engine_state["last_error"] = f"Telegram: {exc}"
+            engine_state["telegram_status"] = f"Failed (HTTP {status})" if status else "Failed"
+            engine_state["last_error"] = safe_error("telegram", exc)
         return False
 
-def fetch_binance_klines(limit=100):
+def _df_from_rows(rows):
+    df = pd.DataFrame(rows)
+    df["Datetime"] = pd.to_datetime(df["_open_ms"], unit="ms", utc=True)
+    df.set_index("Datetime", inplace=True)
+    df.drop(columns=["_open_ms"], inplace=True)
+    return df[~df.index.duplicated(keep="last")].sort_index()
+
+def fetch_kraken_klines(interval="1m", limit=100):
+    mins = {"1m": 1, "5m": 5, "15m": 15}[interval]
+    r = requests.get("https://api.kraken.com/0/public/OHLC",
+                     params={"pair": KRAKEN_PAIR, "interval": mins}, timeout=15)
+    r.raise_for_status()
+    result = r.json().get("result", {})
+    rows_raw = next((v for k, v in result.items() if k != "last"), [])
+    rows = [{"Open": float(k[1]), "High": float(k[2]), "Low": float(k[3]),
+             "Close": float(k[4]), "Volume": float(k[6]),
+             "_open_ms": int(k[0]) * 1000} for k in rows_raw[-limit:]]
+    return _df_from_rows(rows) if rows else None
+
+def fetch_coinbase_klines(interval="1m", limit=100):
+    secs = {"1m": 60, "5m": 300, "15m": 900}[interval]
+    r = requests.get(f"https://api.exchange.coinbase.com/products/{COINBASE_PRODUCT}/candles",
+                     params={"granularity": secs}, timeout=15,
+                     headers={"User-Agent": "QutexSignalCTH/2.0"})
+    r.raise_for_status()
+    rows = [{"Open": float(k[3]), "High": float(k[2]), "Low": float(k[1]),
+             "Close": float(k[4]), "Volume": float(k[5]),
+             "_open_ms": int(k[0]) * 1000} for k in reversed(r.json()[:limit])]
+    return _df_from_rows(rows) if rows else None
+
+def fetch_candles(interval="1m", limit=100):
+    """Binance first; Kraken/Coinbase public APIs as open fallbacks."""
+    df = fetch_binance_klines(limit=limit, interval=interval)
+    if df is not None and len(df) >= 30:
+        return df, "Binance"
+    for name, fn in (("Kraken", fetch_kraken_klines), ("Coinbase", fetch_coinbase_klines)):
+        try:
+            df = fn(interval, limit)
+            if df is not None and len(df) >= 30:
+                logger.info("Candle source fallback: %s %s", name, interval)
+                return df, name
+        except Exception as exc:
+            logger.warning("%s candles failed (%s)", name, type(exc).__name__)
+    return None, None
+
+def timeframe_trends():
+    trends = {}
+    for tf in TIMEFRAMES:
+        df, source = fetch_candles(tf, 60)
+        if df is None:
+            trends[tf] = {"trend": None, "source": None}; continue
+        data = compute_indicators(df)
+        if data.empty:
+            trends[tf] = {"trend": None, "source": source}; continue
+        last = data.iloc[-1]
+        trends[tf] = {"trend": "CALL" if float(last["EMA_Fast"]) >= float(last["EMA_Slow"]) else "PUT",
+                      "source": source, "close": round(float(last["Close"]), 2)}
+    return trends
+
+def fetch_binance_klines(limit=100, interval="1m"):
     """Public endpoint - no API key required."""
     started = time.monotonic()
     raw = None
@@ -234,7 +376,7 @@ def fetch_binance_klines(limit=100):
         try:
             r = requests.get(
                 f"{base}/api/v3/klines",
-                params={"symbol": SYMBOL, "interval": DATA_INTERVAL, "limit": limit},
+                params={"symbol": SYMBOL, "interval": interval, "limit": limit},
                 timeout=15,
             )
             r.raise_for_status()
@@ -242,10 +384,10 @@ def fetch_binance_klines(limit=100):
             break
         except Exception as exc:  # try the next mirror
             last_exc = exc
-            logger.warning("Binance fetch failed on %s: %s", base, exc)
+            logger.warning("Binance fetch failed on %s (%s)", base, type(exc).__name__)
     try:
         if raw is None:
-            raise ValueError(f"All Binance hosts failed: {last_exc}")
+            raise ValueError("All Binance hosts failed")
         if not raw:
             raise ValueError("Empty klines response")
 
@@ -278,9 +420,9 @@ def fetch_binance_klines(limit=100):
             engine_state["last_error"] = None
         return df
     except Exception as exc:
-        logger.warning("Binance fetch failed: %s", exc)
+        logger.warning("Binance fetch failed (%s)", type(exc).__name__)
         with state_lock:
-            engine_state["last_error"] = f"Binance data unavailable: {exc}"
+            engine_state["last_error"] = safe_error("binance", exc)
             engine_state["latency_ms"] = int((time.monotonic() - started) * 1000)
         return None
 
@@ -336,7 +478,7 @@ def backtest_win_rate(df, horizon=2):
     return round(float(correct.sum()) / count * 100, 1), count
 
 def generate_signal():
-    raw = fetch_binance_klines()
+    raw, source = fetch_candles("1m", 100)
     if raw is None:
         return None, "Market data unavailable"
     data = compute_indicators(raw)
@@ -349,8 +491,29 @@ def generate_signal():
     fast = float(latest["EMA_Fast"])
     slow = float(latest["EMA_Slow"])
 
-    direction = "CALL 🟢" if fast >= slow else "PUT 🔴"
+    rsi = float(latest["RSI"]); macd_hist = float(latest["MACD_Hist"])
+    stoch_k = float(latest["Stoch_K"]); stoch_d = float(latest["Stoch_D"])
+    atr = float(latest["ATR"]); price = float(latest["Close"])
+    # Confluence score: each indicator votes, weighted. Confidence is the
+    # share of total weight agreeing with the chosen direction (50-97%).
+    votes = []
+    votes.append((1 if fast >= slow else -1, 30, "EMA trend"))
+    votes.append((1 if macd_hist >= 0 else -1, 25, "MACD"))
+    votes.append((1 if rsi >= 50 else -1, 15, "RSI momentum"))
+    votes.append((1 if stoch_k >= stoch_d else -1, 15, "Stochastic"))
+    votes.append((1 if price >= slow else -1, 15, "Price vs EMA21"))
+    score = sum(v * w for v, w, _ in votes)
+    direction = "CALL 🟢" if score >= 0 else "PUT 🔴"
+    agree = sum(w for v, w, _ in votes if (v > 0) == (score >= 0))
     win_rate, samples = backtest_win_rate(data)
+    confidence = round(min(97.0, max(50.0, agree * 0.85 + max(0.0, win_rate - 50) * 0.6)), 1)
+    reasons = [name for v, w, name in votes if (v > 0) == (score >= 0)]
+    trends = timeframe_trends()
+    tf_agree = sum(1 for t in trends.values() if t.get("trend") and (t["trend"] == "CALL") == (score >= 0))
+    tf_total = sum(1 for t in trends.values() if t.get("trend"))
+    if tf_total:
+        confidence = round(min(97.0, max(50.0, confidence + (tf_agree / tf_total - 0.5) * 12)), 1)
+        reasons.append(f"TF {tf_agree}/{tf_total} agree")
 
     return {
         "price": float(latest["Close"]),
@@ -361,6 +524,10 @@ def generate_signal():
         "atr": float(latest["ATR"]),
         "backtest_win_rate": win_rate,
         "samples": samples,
+        "confidence": confidence,
+        "reasons": reasons,
+        "ema_fast": fast, "ema_slow": slow, "stoch_d": stoch_d,
+        "timeframes": trends, "data_source": source,
         "candle_time": candle_time,
         "symbol": SYMBOL,
     }, None
@@ -369,12 +536,16 @@ def evaluate_settlement(entry_price, direction, df, expiry_time):
     """Strict binary settlement: close vs close."""
     if df is None or df.empty:
         return "UNAVAILABLE", entry_price, 0.0
-    future = df[df.index >= expiry_time]
-    if future.empty:
-        # Not enough future data yet — use latest available close
-        exit_price = float(df["Close"].iloc[-1])
+    # Exit = close of the 1m candle that closes at expiry (opens expiry-60s).
+    target_open = expiry_time - pd.Timedelta(seconds=60)
+    candle = df[df.index == target_open]
+    if candle.empty:
+        past = df[df.index <= target_open]
+        if past.empty:
+            return "UNAVAILABLE", entry_price, 0.0
+        exit_price = float(past.iloc[-1]["Close"])
     else:
-        exit_price = float(future.iloc[0]["Close"])
+        exit_price = float(candle.iloc[0]["Close"])
 
     diff = exit_price - entry_price
     if abs(diff) < 1e-12:
@@ -422,6 +593,14 @@ def background_engine():
             with state_lock:
                 engine_state["total_signals"] += 1
                 engine_state["last_signal"] = f"{sig['direction']} @ {entry_price:.5f}"
+                engine_state["last_confidence"] = sig["confidence"]
+                engine_state["last_indicators"] = {
+                    "rsi": round(sig["rsi"], 1), "macd_hist": round(sig["macd"], 4),
+                    "stoch_k": round(sig["stoch"], 1), "stoch_d": round(sig["stoch_d"], 1),
+                    "atr": round(sig["atr"], 5), "ema_fast": round(sig["ema_fast"], 2),
+                    "ema_slow": round(sig["ema_slow"], 2),
+                    "confidence": sig["confidence"], "reasons": sig["reasons"], "timeframes": sig.get("timeframes"), "data_source": sig.get("data_source"),
+                }
                 engine_state["last_error"] = None
 
             record = {
@@ -434,6 +613,15 @@ def background_engine():
                 "backtest_win_rate": sig["backtest_win_rate"],
                 "rsi": round(sig["rsi"], 1),
                 "stoch": round(sig["stoch"], 1),
+                "macd_hist": round(sig["macd"], 4),
+                "atr": round(sig["atr"], 5),
+                "ema_fast": round(sig["ema_fast"], 2),
+                "ema_slow": round(sig["ema_slow"], 2),
+                "confidence": sig["confidence"],
+                "reasons": sig["reasons"],
+                "timeframes": sig.get("timeframes"),
+                "data_source": sig.get("data_source"),
+                "move_pct": None,
                 "result": "PENDING",
             }
             with state_lock:
@@ -447,11 +635,13 @@ def background_engine():
                 f"💰 <b>Entry Price:</b> <code>{entry_price:.5f}</code>\n"
                 f"📈 <b>Direction:</b> <b>{sig['direction']}</b>\n"
                 f"⏳ <b>Expiry:</b> <code>{expiry_time.strftime('%H:%M:%S UTC')}</code> (2 min)\n"
-                f"🎯 <b>Backtest Win Rate:</b> <code>{sig['backtest_win_rate']}%</code> ({sig['samples']} samples)\n"
+                f"🎯 <b>Confidence:</b> <code>{sig['confidence']}%</code> ({ ', '.join(sig['reasons'])})\n"
+                f"📐 <b>Backtest Win Rate:</b> <code>{sig['backtest_win_rate']}%</code> ({sig['samples']} samples)\n"
                 f"📊 <b>Indicators:</b>\n"
                 f"• RSI: <code>{sig['rsi']:.1f}</code> | MACD: <code>{sig['macd']:.4f}</code>\n"
                 f"• Stoch %K: <code>{sig['stoch']:.1f}</code> | ATR: <code>{sig['atr']:.5f}</code>\n"
                 f"━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n"
+                f"⚠ Educational signal only — no profit is guaranteed.\n"
                 f"👨‍💻 <b>{DEVELOPER_CREDIT}</b>"
             )
             send_telegram(signal_msg, SIGNAL_GIF_URL)
@@ -460,7 +650,7 @@ def background_engine():
             if not interruptible_wait(wait_secs):
                 continue
 
-            future_df = fetch_binance_klines()
+            future_df, _src = fetch_candles("1m", 100)
             status, exit_price, diff = evaluate_settlement(
                 entry_price, sig["direction"], future_df, expiry_time
             )
@@ -492,6 +682,8 @@ def background_engine():
                 engine_state["last_error"] = None
                 record["result"] = status
                 record["exit"] = round(exit_price, 5)
+                record["move_pct"] = round(diff / entry_price * 100, 4) if entry_price else None
+                record["settled_time"] = utc_now_text()
 
             emoji = {"WIN": "✅", "LOSS": "❌", "DRAW": "➖"}[status]
             result_msg = (
@@ -512,9 +704,9 @@ def background_engine():
             interruptible_wait(LOOP_PAUSE_SECONDS)
 
         except Exception as exc:
-            logger.exception("Engine error")
+            logger.warning("Engine error (%s)", type(exc).__name__)
             with state_lock:
-                engine_state["last_error"] = str(exc)
+                engine_state["last_error"] = safe_error("engine", exc)
             stop_event.wait(15)
 
 
@@ -526,6 +718,8 @@ def _ensure_engine_running():
     gunicorn --preload), the import-time thread does not survive the fork;
     this hook revives it in the worker that actually serves requests.
     """
+    if os.getenv("QUTEX_DISABLE_ENGINE") == "1":
+        return
     t = _engine_thread
     if t is None or not t.is_alive():
         start_engine_once()
@@ -537,25 +731,28 @@ def home():
         history = list(signal_history)
     return render_template_string(
         HTML_TEMPLATE,
-        project_name=PROJECT_NAME, developer=DEVELOPER_CREDIT,
-        state=snapshot, symbol=SYMBOL, control_secret=CONTROL_SECRET,
-        history=history,
+        project_name=PROJECT_NAME, developer=DEVELOPER_CREDIT, version=VERSION,
+        state=snapshot, symbol=SYMBOL, control_enabled=bool(CONTROL_SECRET),
+        history=history, stats=compute_stats(history),
     )
 
 @app.route("/api/signals")
 def api_signals():
     with state_lock:
+        history = list(signal_history)
         return {
-            "status": "ok",
+            "status": "ok", "version": VERSION,
             "symbol": SYMBOL,
             "state": dict(engine_state),
-            "history": list(signal_history),
+            "stats": compute_stats(history),
+            "history": history,
+            "disclaimer": "Educational signals only. Past accuracy does not guarantee future results or profit.",
         }
 
 @app.route("/health")
 def health():
     with state_lock:
-        return {"status": "ok", "running": engine_state["running"],
+        return {"status": "ok", "version": VERSION, "running": engine_state["running"],
                 "last_error": engine_state["last_error"],
                 "engine_alive": bool(_engine_thread and _engine_thread.is_alive()),
                 "total_signals": engine_state["total_signals"]}
@@ -588,7 +785,8 @@ def start_engine_once():
 # Start the engine unconditionally at import time. Gunicorn imports this
 # module in the worker, so relying on env flags (RENDER etc.) can leave the
 # engine thread never started while the web panel still reports running.
-start_engine_once()
+if os.getenv("QUTEX_DISABLE_ENGINE") != "1":
+    start_engine_once()
 
 if __name__ == "__main__":
     start_engine_once()
