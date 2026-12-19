@@ -16,15 +16,21 @@ from flask import Flask, render_template_string, request, redirect, url_for, abo
 # =========================================================
 
 PROJECT_NAME = "Qutex Signal CTH"
-VERSION = "2.0.0"
+VERSION = "2.1.0"
 DEVELOPER_CREDIT = "@SHADOW_JOKER_CTH"
 
 TELEGRAM_BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
 TELEGRAM_CHAT_ID = os.getenv("TELEGRAM_CHAT_ID", "@qutexsignalcth").strip()
 CONTROL_SECRET = os.getenv("CONTROL_SECRET", "").strip()
 
-SIGNAL_GIF_URL = "https://media.giphy.com/media/w4zX4PfkQmZ4xeG7ny/giphy.gif"
-RESULT_GIF_URL = "https://media.giphy.com/media/WWIvZaHUJEOWi5UhGV/giphy.gif"
+# Animated direction GIFs: green UP arrow for CALL, red DOWN arrow for PUT.
+UP_GIF_URL = "https://media.giphy.com/media/t7sEnf5w7wJ1CEPyy7/giphy.gif"
+DOWN_GIF_URL = "https://media.giphy.com/media/R8IoexZa273DT2Nysh/giphy.gif"
+SIGNAL_GIF_URL = UP_GIF_URL  # legacy default
+RESULT_GIF_URL = UP_GIF_URL
+
+def direction_gif(direction):
+    return UP_GIF_URL if "CALL" in str(direction) else DOWN_GIF_URL
 
 # Binance public API - no auth required for klines.
 # NOTE: api.binance.com returns 451 "restricted location" from Render (US
@@ -125,6 +131,14 @@ h2{margin:24px 2px 12px;font-size:19px;color:#e2e8f0}
 .dir{font-size:19px;font-weight:800;padding:5px 14px;border-radius:999px}
 .dir.call{background:#052e16;color:#4ade80;border:1px solid #15803d}
 .dir.put{background:#2a0a0a;color:#f87171;border:1px solid #b91c1c}
+.arrow{display:inline-block;font-size:22px;line-height:1;margin-right:6px}
+.arrow.up{animation:upBounce 1s ease-in-out infinite;filter:drop-shadow(0 0 8px #22c55e)}
+.arrow.down{animation:downBounce 1s ease-in-out infinite;filter:drop-shadow(0 0 8px #ef4444)}
+@keyframes upBounce{0%,100%{transform:translateY(3px)}50%{transform:translateY(-5px)}}
+@keyframes downBounce{0%,100%{transform:translateY(-3px)}50%{transform:translateY(5px)}}
+.dir-gif{width:74px;height:54px;object-fit:cover;border-radius:12px;border:1px solid #334155}
+.sig-head{display:flex;align-items:center;gap:12px}
+@media(prefers-reduced-motion:reduce){.arrow{animation:none}}
 .res{font-size:13px;font-weight:800;padding:5px 12px;border-radius:999px;border:1px solid}
 .res.WIN{background:#052e16;color:#4ade80;border-color:#15803d}
 .res.LOSS{background:#2a0a0a;color:#f87171;border-color:#b91c1c}
@@ -197,7 +211,7 @@ EMA8 <b>{{ state.last_indicators.ema_fast }}</b> · EMA21 <b>{{ state.last_indic
 {% if history %}
 {% for s in history %}
 <div class="sig {{ 'call' if 'CALL' in s.direction else 'put' }}">
-<div class="sig-top"><span class="dir {{ 'call' if 'CALL' in s.direction else 'put' }}">{{ s.direction }}</span><span class="res {{ s.result }}">{{ '⏳ ' if s.result=='PENDING' else '' }}{{ s.result }}</span></div>
+<div class="sig-top"><span class="sig-head"><img class="dir-gif" src="{{ up_gif if 'CALL' in s.direction else down_gif }}" alt="{{ 'Up arrow' if 'CALL' in s.direction else 'Down arrow' }}" loading="lazy"><span class="dir {{ 'call' if 'CALL' in s.direction else 'put' }}"><span class="arrow {{ 'up' if 'CALL' in s.direction else 'down' }}">{{ '⬆' if 'CALL' in s.direction else '⬇' }}</span>{{ s.direction }}</span></span><span class="res {{ s.result }}">{{ '⏳ ' if s.result=='PENDING' else '' }}{{ s.result }}</span></div>
 <div class="price">{{ s.symbol }} · {{ "%.5f"|format(s.entry) }}{% if s.exit %}<span class="arr">→</span>{{ "%.5f"|format(s.exit) }}{% endif %}</div>
 <div class="meta">🕒 <b>{{ s.time }}</b> · ⏳ Expiry <b>{{ s.expiry }}</b>{% if s.move_pct is not none %} · Move <b>{{ "%+.4f"|format(s.move_pct) }}%</b>{% endif %}<br>
 🎯 Confidence <b>{{ s.confidence }}%</b> · Backtest WR <b>{{ s.backtest_win_rate }}%</b> · {{ s.reasons|join(", ") }}<br>
@@ -644,7 +658,7 @@ def background_engine():
                 f"⚠ Educational signal only — no profit is guaranteed.\n"
                 f"👨‍💻 <b>{DEVELOPER_CREDIT}</b>"
             )
-            send_telegram(signal_msg, SIGNAL_GIF_URL)
+            send_telegram(signal_msg, direction_gif(sig["direction"]))
 
             wait_secs = max(0, (expiry_time - pd.Timestamp.now(tz="UTC")).total_seconds())
             if not interruptible_wait(wait_secs):
@@ -699,7 +713,7 @@ def background_engine():
                 f"({engine_state['win_rate']}% WR)\n"
                 f"👨‍💻 <b>{DEVELOPER_CREDIT}</b>"
             )
-            send_telegram(result_msg, RESULT_GIF_URL)
+            send_telegram(result_msg, direction_gif(sig["direction"]))
 
             interruptible_wait(LOOP_PAUSE_SECONDS)
 
@@ -734,6 +748,7 @@ def home():
         project_name=PROJECT_NAME, developer=DEVELOPER_CREDIT, version=VERSION,
         state=snapshot, symbol=SYMBOL, control_enabled=bool(CONTROL_SECRET),
         history=history, stats=compute_stats(history),
+        up_gif=UP_GIF_URL, down_gif=DOWN_GIF_URL,
     )
 
 @app.route("/api/signals")
