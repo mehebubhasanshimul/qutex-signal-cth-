@@ -15,4 +15,4 @@ services:
       - key: CONTROL_SECRET
         sync: false
       - key: QUTEX_SYMBOL
-        value: GBPUSD
+        value: USDJPY

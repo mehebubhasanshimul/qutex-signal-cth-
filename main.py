@@ -16,7 +16,7 @@ from flask import Flask, render_template_string, request, redirect, url_for, abo
 # =========================================================
 
 PROJECT_NAME = "Qutex Signal CTH"
-VERSION = "2.6.0"
+VERSION = "2.7.0"
 DEVELOPER_CREDIT = "@SHADOW_JOKER_CTH"
 
 TELEGRAM_BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
@@ -34,20 +34,17 @@ def direction_gif(direction):
 
 # Free public candle API (no key): Yahoo Finance. Twelve Data is used
 # only if TWELVEDATA_API_KEY is set.
-SYMBOL = os.getenv("QUTEX_SYMBOL", "GBPUSD")
+SYMBOL = os.getenv("QUTEX_SYMBOL", "USDJPY")
 EXPIRY_SECONDS = 120
 LOOP_PAUSE_SECONDS = 60
 DATA_INTERVAL = "1m"
 TIMEFRAMES = ["1m", "5m", "15m"]
 TWELVEDATA_API_KEY = os.getenv("TWELVEDATA_API_KEY", "").strip()
-# USD pairs only catalogue (no crypto).
+# USD-first pairs only catalogue (no GBP/AUD/NZD/EUR, no crypto).
 # Forex/stocks/indices: Yahoo Finance public chart API (no key; may be
 # delayed, markets closed on weekends). Twelve Data optional with key.
 MARKETS = {
- "GBPUSD": {"label":"GBP/USD","group":"Forex USD","yahoo":"GBPUSD=X","td":"GBP/USD"},
  "USDJPY": {"label":"USD/JPY","group":"Forex USD","yahoo":"USDJPY=X","td":"USD/JPY"},
- "AUDUSD": {"label":"AUD/USD","group":"Forex USD","yahoo":"AUDUSD=X","td":"AUD/USD"},
- "NZDUSD": {"label":"NZD/USD","group":"Forex USD","yahoo":"NZDUSD=X","td":"NZD/USD"},
  "USDCAD": {"label":"USD/CAD","group":"Forex USD","yahoo":"USDCAD=X","td":"USD/CAD"},
  "USDCHF": {"label":"USD/CHF","group":"Forex USD","yahoo":"USDCHF=X","td":"USD/CHF"},
  "XAUUSD": {"label":"Gold XAU/USD","group":"Metals USD","yahoo":"GC=F","td":"XAU/USD"},
@@ -61,7 +58,7 @@ MARKETS = {
  "NASDAQ": {"label":"Nasdaq (USD)","group":"Indices USD","yahoo":"^IXIC","td":"IXIC"},
  "DJI": {"label":"Dow Jones (USD)","group":"Indices USD","yahoo":"^DJI","td":"DJI"},
 }
-if SYMBOL not in MARKETS: SYMBOL = "GBPUSD"
+if SYMBOL not in MARKETS: SYMBOL = "USDJPY"
 
 logging.basicConfig(
     level=os.getenv("LOG_LEVEL", "INFO"),
@@ -355,7 +352,7 @@ def fetch_twelvedata_klines(interval="1m", limit=100, cfg=None):
     if not TWELVEDATA_API_KEY:
         return None
     r = requests.get("https://api.twelvedata.com/time_series",
-                     params={"symbol": cfg.get("td","GBP/USD"), "interval": interval,
+                     params={"symbol": cfg.get("td","USD/JPY"), "interval": interval,
                              "outputsize": limit, "apikey": TWELVEDATA_API_KEY}, timeout=15)
     r.raise_for_status()
     vals = r.json().get("values", [])
