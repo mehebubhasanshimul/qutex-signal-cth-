@@ -1,10 +1,10 @@
-# Qutex Signal CTH v2.5.0 — USD Pairs Only
+# Qutex Signal CTH v2.6.0 — USD Pairs Only (no EUR, no OTC)
 
 AI-ensemble signal + accuracy dashboard, **USD pairs only (no BTC/crypto,
 no Binance)**, by `@SHADOW_JOKER_CTH` · MEHEBUB HASAN SHIMUL · CYBER TEAM HELP.
 
-## Markets (17)
-- Forex USD: EUR/USD, GBP/USD, USD/JPY, AUD/USD, NZD/USD, USD/CAD, USD/CHF
+## Markets (16)
+- Forex USD: GBP/USD, USD/JPY, AUD/USD, NZD/USD, USD/CAD, USD/CHF
 - Metals USD: Gold XAU/USD, Silver XAG/USD
 - Stocks USD: AAPL, TSLA, NVDA, MSFT, AMZN
 - Indices USD: S&P 500, Nasdaq, Dow Jones
@@ -14,7 +14,7 @@ index markets close weekends/holidays) + Twelve Data only if
 `TWELVEDATA_API_KEY` is set.
 
 ## Features
-- Market selector on dashboard, `/api/markets`, `/api/analysis?market=EURUSD`
+- Market selector on dashboard, `/api/markets`, `/api/analysis?market=GBPUSD`
 - AI mean-reversion ensemble (EMA/MACD/RSI/Stochastic/ROC/VWAP/Bollinger)
   + 1m/5m/15m confluence, per-market analysis
 - Walk-forward backtest win rate + samples shown per market.
@@ -24,22 +24,10 @@ index markets close weekends/holidays) + Twelve Data only if
 - Sanitized errors; tokens never reach dashboard/API/logs.
 
 Env: `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID=@qutexsignalcth`,
-`QUTEX_SYMBOL=EURUSD`, optional `CONTROL_SECRET`, `TWELVEDATA_API_KEY`.
+`QUTEX_SYMBOL=GBPUSD`, optional `CONTROL_SECRET`, `TWELVEDATA_API_KEY`.
 
-## v2.5.0 — Quotex repo review (2026-12-19)
-Reviewed `usmanch96/QxbrokerFutures` and GitHub topic `quotex-api`:
-- QxbrokerFutures: README + 2 images only, **no code, no license**;
-  "90.57% win rate / MTG1 martingale" claims are unverified — **not used**
-  (martingale can wipe an account; no accuracy is guaranteed here).
-  Only the generic ideas were adopted in own code: volatility/regime
-  noise filter, settlement tracking (already present).
-- `pyquotex` / SSID libraries (incl. quotex-historical-data, cbtradersbd
-  reverse-engineered engines): require Quotex **email/password or session
-  SSID** and can place trades — **rejected, never integrated**. Giving a
-  broker session to third-party code risks account theft/ban.
-- `otcharts/quotex-api` + `otcharts-python` (MIT): read-only OTC candles
-  with its **own API key, no broker login/SSID, cannot trade** — adopted
-  as an *optional* source. Set `OTCHARTS_API_KEY` (free key from
-  otcharts.com) to use Quotex OTC candles for EUR/USD, GBP/USD, USD/JPY,
-  AUD/USD; without it, Yahoo Finance is used as before. OTC prices differ
-  from real forex, so OTC is never median-mixed with Yahoo.
+## v2.6.0 — OTC + EUR removed (2026-12-19)
+- Quotex OTC / OTCharts source completely removed (no OTC candles).
+- EUR/USD removed; default market is GBP/USD. Remaining 16 markets are
+  USD pairs/metals/stocks/indices only, Yahoo Finance (+ optional Twelve Data).
+- No broker login/password/SSID, no trade execution, no accuracy guarantee.

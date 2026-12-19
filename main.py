@@ -16,7 +16,7 @@ from flask import Flask, render_template_string, request, redirect, url_for, abo
 # =========================================================
 
 PROJECT_NAME = "Qutex Signal CTH"
-VERSION = "2.5.0"
+VERSION = "2.6.0"
 DEVELOPER_CREDIT = "@SHADOW_JOKER_CTH"
 
 TELEGRAM_BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
@@ -34,23 +34,16 @@ def direction_gif(direction):
 
 # Free public candle API (no key): Yahoo Finance. Twelve Data is used
 # only if TWELVEDATA_API_KEY is set.
-SYMBOL = os.getenv("QUTEX_SYMBOL", "EURUSD")
+SYMBOL = os.getenv("QUTEX_SYMBOL", "GBPUSD")
 EXPIRY_SECONDS = 120
 LOOP_PAUSE_SECONDS = 60
 DATA_INTERVAL = "1m"
 TIMEFRAMES = ["1m", "5m", "15m"]
 TWELVEDATA_API_KEY = os.getenv("TWELVEDATA_API_KEY", "").strip()
-# Optional read-only Quotex OTC candles via OTCharts (MIT examples,
-# otcharts/quotex-api). Its own API key only: NO Quotex login, password,
-# SSID/session, and it cannot place trades. Unset = Yahoo only.
-OTCHARTS_API_KEY = os.getenv("OTCHARTS_API_KEY", "").strip()
-OTC_SYMBOLS = {"EURUSD": "EURUSD_otc", "GBPUSD": "GBPUSD_otc",
-               "USDJPY": "USDJPY_otc", "AUDUSD": "AUDUSD_otc"}  # free-tier USD pairs
 # USD pairs only catalogue (no crypto).
 # Forex/stocks/indices: Yahoo Finance public chart API (no key; may be
 # delayed, markets closed on weekends). Twelve Data optional with key.
 MARKETS = {
- "EURUSD": {"label":"EUR/USD","group":"Forex USD","yahoo":"EURUSD=X","td":"EUR/USD"},
  "GBPUSD": {"label":"GBP/USD","group":"Forex USD","yahoo":"GBPUSD=X","td":"GBP/USD"},
  "USDJPY": {"label":"USD/JPY","group":"Forex USD","yahoo":"USDJPY=X","td":"USD/JPY"},
  "AUDUSD": {"label":"AUD/USD","group":"Forex USD","yahoo":"AUDUSD=X","td":"AUD/USD"},
@@ -68,9 +61,7 @@ MARKETS = {
  "NASDAQ": {"label":"Nasdaq (USD)","group":"Indices USD","yahoo":"^IXIC","td":"IXIC"},
  "DJI": {"label":"Dow Jones (USD)","group":"Indices USD","yahoo":"^DJI","td":"DJI"},
 }
-for _k, _v in OTC_SYMBOLS.items():
-    MARKETS[_k]["otc"] = _v
-if SYMBOL not in MARKETS: SYMBOL = "EURUSD"
+if SYMBOL not in MARKETS: SYMBOL = "GBPUSD"
 
 logging.basicConfig(
     level=os.getenv("LOG_LEVEL", "INFO"),
@@ -261,7 +252,7 @@ RSI <b>{{ s.rsi }}</b> · MACD <b>{{ s.macd_hist }}</b> · Stoch <b>{{ s.stoch }
 {% else %}
 <div class="notice">Set CONTROL_SECRET in environment variables to enable protected Start/Stop controls.</div>
 {% endif %}
-<div class="notice"><b>Data:</b> Yahoo Finance public candles, USD pairs only (no BTC/crypto, no Binance). Optional read-only Quotex OTC candles via OTCharts key (no broker login/session, cannot trade). AI ensemble + walk-forward backtest shown; no accuracy is guaranteed. <b>Settlement:</b> entry close vs close at 2-min expiry. Session stats reset when the server restarts.<br>⚠ Educational signals only — past accuracy does not guarantee future results or profit. Trade at your own risk.</div>
+<div class="notice"><b>Data:</b> Yahoo Finance public candles, USD pairs only (no BTC/crypto, no Binance). AI ensemble + walk-forward backtest shown; no accuracy is guaranteed. <b>Settlement:</b> entry close vs close at 2-min expiry. Session stats reset when the server restarts.<br>⚠ Educational signals only — past accuracy does not guarantee future results or profit. Trade at your own risk.</div>
 <div class="footer">{{ developer }} · {{ project_name }}</div>
 </div>
 </body></html>
@@ -364,7 +355,7 @@ def fetch_twelvedata_klines(interval="1m", limit=100, cfg=None):
     if not TWELVEDATA_API_KEY:
         return None
     r = requests.get("https://api.twelvedata.com/time_series",
-                     params={"symbol": cfg.get("td","EUR/USD"), "interval": interval,
+                     params={"symbol": cfg.get("td","GBP/USD"), "interval": interval,
                              "outputsize": limit, "apikey": TWELVEDATA_API_KEY}, timeout=15)
     r.raise_for_status()
     vals = r.json().get("values", [])
@@ -394,46 +385,7 @@ def fetch_yahoo_klines(interval="1m", limit=300, cfg=None):
                      "_open_ms": int(ts) * 1000})
     return _df_from_rows(rows[-limit:]) if rows else None
 
-def _otcharts_rows(payload):
-    bars = payload if isinstance(payload, list) else (
-        payload.get("candles") or payload.get("bars") or payload.get("data") or [])
-    rows = []
-    for k in bars:
-        if not isinstance(k, dict):
-            continue
-        ts = k.get("time", k.get("timestamp", k.get("t")))
-        o, h, l, c = (k.get("open", k.get("o")), k.get("high", k.get("h")),
-                      k.get("low", k.get("l")), k.get("close", k.get("c")))
-        if None in (ts, o, h, l, c):
-            continue
-        ts = float(ts)
-        rows.append({"Open": float(o), "High": float(h), "Low": float(l),
-                     "Close": float(c), "Volume": float(k.get("volume", k.get("v") or 0)),
-                     "_open_ms": int(ts if ts > 1e12 else ts * 1000)})
-    return rows
-
-def fetch_otcharts_klines(interval="1m", limit=300, cfg=None):
-    """Read-only Quotex OTC candles (no broker login/session, no trading)."""
-    symbol = (cfg or {}).get("otc")
-    if not OTCHARTS_API_KEY or not symbol:
-        return None
-    tf = {"1m": 60, "5m": 300, "15m": 900}[interval]
-    r = requests.get("https://otcharts.com/v1/candles",
-                     params={"venue": "quotex", "symbol": symbol, "tf": tf,
-                             "limit": min(limit, 1000)},
-                     headers={"Authorization": f"Bearer {OTCHARTS_API_KEY}"}, timeout=15)
-    r.raise_for_status()
-    rows = _otcharts_rows(r.json())
-    return _df_from_rows(rows[-limit:]) if rows else None
-
-
 def market_sources(cfg):
-    # Quotex OTC is a different book from real forex: if the optional
-    # read-only OTCharts key is set, use it alone for OTC pairs instead of
-    # median-mixing two different prices. Otherwise Yahoo (+TwelveData).
-    if OTCHARTS_API_KEY and cfg.get("otc"):
-        return [("QuotexOTC-OTCharts", fetch_otcharts_klines),
-                ("Yahoo", fetch_yahoo_klines)]
     return [("Yahoo", fetch_yahoo_klines), ("TwelveData", fetch_twelvedata_klines)]
 
 def fetch_candles(interval="1m", limit=300, market=None):
@@ -446,8 +398,6 @@ def fetch_candles(interval="1m", limit=300, market=None):
             df = fn(interval, limit, cfg)
             if df is not None and len(df) >= 30:
                 frames.append(df); used.append(name)
-                if name.startswith("QuotexOTC"):
-                    break  # OTC book alone; Yahoo is only a fallback
         except Exception as exc:
             logger.warning("%s candles failed (%s)", name, type(exc).__name__)
     if not frames:
