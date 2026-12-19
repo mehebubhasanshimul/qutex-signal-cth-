@@ -1,4 +1,4 @@
-# Qutex Signal CTH v2.2.0
+# Qutex Signal CTH v2.3.0
 
 AI-ensemble signal + accuracy dashboard for BTCUSD (2-minute expiry),
 developed by `@SHADOW_JOKER_CTH` · MEHEBUB HASAN SHIMUL · CYBER TEAM HELP.
@@ -24,3 +24,11 @@ developed by `@SHADOW_JOKER_CTH` · MEHEBUB HASAN SHIMUL · CYBER TEAM HELP.
 Env: `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID=@qutexsignalcth`,
 optional `CONTROL_SECRET`, `QUTEX_SYMBOL=BTCUSD`, optional
 `TWELVEDATA_API_KEY`. Keep `workers 1`.
+
+## Multi-market (v2.3.0)
+Market selector on the dashboard + `/api/markets` + `/api/analysis?market=EURUSD`:
+Crypto BTC/ETH (Kraken/Coinbase/Bitstamp/Yahoo), Forex EUR/USD, GBP/USD,
+USD/JPY, Gold (Yahoo public chart API, no key), Stocks AAPL/TSLA/NVDA,
+Indices S&P 500/Nasdaq. Per-market AI ensemble analysis with measured
+walk-forward backtest. Yahoo data may be delayed; forex/stock/index
+markets close on weekends/holidays. No accuracy/profit guarantee.
