@@ -16,3 +16,5 @@ services:
         sync: false
       - key: QUTEX_SYMBOL
         value: EURUSD
+      - key: OTCHARTS_API_KEY
+        sync: false
