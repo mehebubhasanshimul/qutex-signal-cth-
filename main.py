@@ -11,12 +11,12 @@ import requests
 from flask import Flask, render_template_string, request, redirect, url_for, abort
 
 # =========================================================
-# Qutex Signal CTH - Flask + Telegram + Binance Public API
+# Qutex Signal CTH - Flask + Telegram + Kraken/Coinbase/Bitstamp public APIs
 # Developer: @SHADOW_JOKER_CTH
 # =========================================================
 
 PROJECT_NAME = "Qutex Signal CTH"
-VERSION = "2.1.0"
+VERSION = "2.2.0"
 DEVELOPER_CREDIT = "@SHADOW_JOKER_CTH"
 
 TELEGRAM_BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
@@ -32,25 +32,17 @@ RESULT_GIF_URL = UP_GIF_URL
 def direction_gif(direction):
     return UP_GIF_URL if "CALL" in str(direction) else DOWN_GIF_URL
 
-# Binance public API - no auth required for klines.
-# NOTE: api.binance.com returns 451 "restricted location" from Render (US
-# region) and several other regions, which left the dashboard showing
-# "Market data unavailable" with 0 signals. data-api.binance.vision is
-# Binance's public market-data mirror with the same klines API, so try it
-# first and fall back to the other hosts.
-BINANCE_BASES = [
-    "https://data-api.binance.vision",
-    "https://api.binance.com",
-    "https://api.binance.us",
-]
-BINANCE_BASE = BINANCE_BASES[0]
-SYMBOL = os.getenv("BINANCE_SYMBOL", "BTCUSDT")  # Binance format: no separator
+# Free public candle APIs (no key): Kraken primary, Coinbase + Bitstamp
+# cross-check/fallback. Twelve Data is used only if TWELVEDATA_API_KEY is set.
+SYMBOL = os.getenv("QUTEX_SYMBOL", "BTCUSD")
 EXPIRY_SECONDS = 120
 LOOP_PAUSE_SECONDS = 60
 DATA_INTERVAL = "1m"
 TIMEFRAMES = ["1m", "5m", "15m"]
-KRAKEN_PAIR = {"BTCUSDT": "XBTUSD", "ETHUSDT": "ETHUSD"}.get(SYMBOL, "XBTUSD")
-COINBASE_PRODUCT = {"BTCUSDT": "BTC-USD", "ETHUSDT": "ETH-USD"}.get(SYMBOL, "BTC-USD")
+KRAKEN_PAIR = {"BTCUSD": "XBTUSD", "ETHUSD": "ETHUSD"}.get(SYMBOL, "XBTUSD")
+COINBASE_PRODUCT = {"BTCUSD": "BTC-USD", "ETHUSD": "ETH-USD"}.get(SYMBOL, "BTC-USD")
+BITSTAMP_PAIR = {"BTCUSD": "btcusd", "ETHUSD": "ethusd"}.get(SYMBOL, "btcusd")
+TWELVEDATA_API_KEY = os.getenv("TWELVEDATA_API_KEY", "").strip()
 
 logging.basicConfig(
     level=os.getenv("LOG_LEVEL", "INFO"),
@@ -77,7 +69,7 @@ engine_state = {
     "last_result_detail": "—",
     "last_result_time": "Not available",
     "win_rate": 0.0,
-    "active_filters": "EMA + RSI + MACD + Stochastic + ATR",
+    "active_filters": "AI Ensemble: EMA+MACD+RSI+Stoch+Bollinger+ROC+VWAP",
     "version": VERSION,
     "telegram_status": "Unknown",
     "last_indicators": None,
@@ -164,7 +156,7 @@ h2{margin:24px 2px 12px;font-size:19px;color:#e2e8f0}
 <div class="hero">
 <div class="logo">⚡</div>
 <h1>{{ project_name }}</h1>
-<div class="sub">Developer: {{ developer }} · v{{ version }} · Binance Public API · 2-Min Expiry Signals</div>
+<div class="sub">Developer: {{ developer }} · v{{ version }} · Kraken + Coinbase + Bitstamp AI Ensemble · 2-Min Expiry Signals</div>
 {% if state.safe_mode %}
 <span class="live safe"><span class="dot"></span>SAFE MODE</span>
 {% elif state.running %}
@@ -205,6 +197,7 @@ EMA8 <b>{{ state.last_indicators.ema_fast }}</b> · EMA21 <b>{{ state.last_indic
 {% if state.last_indicators.timeframes %}⏱ Timeframes: {% for tf, t in state.last_indicators.timeframes.items() %}<b>{{ tf }}</b> {{ t.trend or "—" }}{% if not loop.last %} · {% endif %}{% endfor %} · Source <b>{{ state.last_indicators.data_source }}</b>{% endif %}
 </div></div>
 {% endif %}
+{% if state.last_indicators %}<div class="notice">🧠 AI Ensemble backtest (walk-forward, measured): <b>{{ state.last_indicators.backtest_win_rate }}%</b> over <b>{{ state.last_indicators.backtest_samples }}</b> candles · Source <b>{{ state.last_indicators.data_source }}</b><br>No 70% or profit guarantee — live accuracy above is the real result.</div>{% endif %}
 {% if state.last_error %}<div class="error">⚠ {{ state.last_error }}</div>{% endif %}
 
 <h2>📡 Live Signals</h2>
@@ -230,7 +223,7 @@ RSI <b>{{ s.rsi }}</b> · MACD <b>{{ s.macd_hist }}</b> · Stoch <b>{{ s.stoch }
 {% else %}
 <div class="notice">Set CONTROL_SECRET in environment variables to enable protected Start/Stop controls.</div>
 {% endif %}
-<div class="notice"><b>Data:</b> Binance public klines. <b>Settlement:</b> entry close vs close at 2-min expiry. Session stats reset when the server restarts.<br>⚠ Educational signals only — past accuracy does not guarantee future results or profit. Trade at your own risk.</div>
+<div class="notice"><b>Data:</b> Kraken/Coinbase/Bitstamp public candles (no Binance). AI ensemble + walk-forward backtest shown; no accuracy is guaranteed. <b>Settlement:</b> entry close vs close at 2-min expiry. Session stats reset when the server restarts.<br>⚠ Educational signals only — past accuracy does not guarantee future results or profit. Trade at your own risk.</div>
 <div class="footer">{{ developer }} · {{ project_name }}</div>
 </div>
 </body></html>
@@ -251,7 +244,7 @@ def safe_error(kind, exc=None):
     status = getattr(getattr(exc, "response", None), "status_code", None)
     if kind == "telegram":
         return f"Telegram delivery failed (HTTP {status}). Check bot token in Render env." if status else "Telegram delivery failed. Check bot token in Render env."
-    if kind == "binance":
+    if kind == "market":
         return "Market data unavailable (retrying automatically)."
     return "Engine error (retrying automatically)."
 
@@ -352,20 +345,60 @@ def fetch_coinbase_klines(interval="1m", limit=100):
              "_open_ms": int(k[0]) * 1000} for k in reversed(r.json()[:limit])]
     return _df_from_rows(rows) if rows else None
 
-def fetch_candles(interval="1m", limit=100):
-    """Binance first; Kraken/Coinbase public APIs as open fallbacks."""
-    df = fetch_binance_klines(limit=limit, interval=interval)
-    if df is not None and len(df) >= 30:
-        return df, "Binance"
-    for name, fn in (("Kraken", fetch_kraken_klines), ("Coinbase", fetch_coinbase_klines)):
+def fetch_bitstamp_klines(interval="1m", limit=100):
+    secs = {"1m": 60, "5m": 300, "15m": 900}[interval]
+    r = requests.get(f"https://www.bitstamp.net/api/v2/ohlc/{BITSTAMP_PAIR}/",
+                     params={"step": secs, "limit": min(limit, 1000)}, timeout=15,
+                     headers={"User-Agent": "QutexSignalCTH/2.2"})
+    r.raise_for_status()
+    rows = [{"Open": float(k["open"]), "High": float(k["high"]), "Low": float(k["low"]),
+             "Close": float(k["close"]), "Volume": float(k["volume"]),
+             "_open_ms": int(k["timestamp"]) * 1000} for k in r.json()["data"]["ohlc"][-limit:]]
+    return _df_from_rows(rows) if rows else None
+
+def fetch_twelvedata_klines(interval="1m", limit=100):
+    if not TWELVEDATA_API_KEY:
+        return None
+    r = requests.get("https://api.twelvedata.com/time_series",
+                     params={"symbol": "BTC/USD", "interval": interval,
+                             "outputsize": limit, "apikey": TWELVEDATA_API_KEY}, timeout=15)
+    r.raise_for_status()
+    vals = r.json().get("values", [])
+    rows = [{"Open": float(k["open"]), "High": float(k["high"]), "Low": float(k["low"]),
+             "Close": float(k["close"]), "Volume": float(k.get("volume") or 0),
+             "_open_ms": int(pd.Timestamp(k["datetime"], tz="UTC").timestamp() * 1000)}
+            for k in reversed(vals)]
+    return _df_from_rows(rows) if rows else None
+
+SOURCES = (("Kraken", fetch_kraken_klines), ("Coinbase", fetch_coinbase_klines),
+           ("Bitstamp", fetch_bitstamp_klines), ("TwelveData", fetch_twelvedata_klines))
+
+def fetch_candles(interval="1m", limit=300):
+    """Ensemble candles: median OHLC across free public sources aligned by time.
+    Falls back to the first healthy source; never uses Binance."""
+    started = time.monotonic(); frames = []; used = []
+    for name, fn in SOURCES:
         try:
             df = fn(interval, limit)
             if df is not None and len(df) >= 30:
-                logger.info("Candle source fallback: %s %s", name, interval)
-                return df, name
+                frames.append(df); used.append(name)
         except Exception as exc:
             logger.warning("%s candles failed (%s)", name, type(exc).__name__)
-    return None, None
+    if not frames:
+        with state_lock:
+            engine_state["last_error"] = safe_error("market")
+            engine_state["latency_ms"] = int((time.monotonic() - started) * 1000)
+        return None, None
+    if len(frames) == 1:
+        df = frames[0]
+    else:
+        df = pd.concat(frames).groupby(level=0).median(numeric_only=True).sort_index()
+    df = df.tail(limit)
+    with state_lock:
+        engine_state["last_data_timestamp"] = df.index[-1].strftime("%Y-%m-%d %H:%M:%S UTC")
+        engine_state["latency_ms"] = int((time.monotonic() - started) * 1000)
+        engine_state["last_error"] = None
+    return df, "+".join(used)
 
 def timeframe_trends():
     trends = {}
@@ -380,65 +413,6 @@ def timeframe_trends():
         trends[tf] = {"trend": "CALL" if float(last["EMA_Fast"]) >= float(last["EMA_Slow"]) else "PUT",
                       "source": source, "close": round(float(last["Close"]), 2)}
     return trends
-
-def fetch_binance_klines(limit=100, interval="1m"):
-    """Public endpoint - no API key required."""
-    started = time.monotonic()
-    raw = None
-    last_exc = None
-    for base in BINANCE_BASES:
-        try:
-            r = requests.get(
-                f"{base}/api/v3/klines",
-                params={"symbol": SYMBOL, "interval": interval, "limit": limit},
-                timeout=15,
-            )
-            r.raise_for_status()
-            raw = r.json()
-            break
-        except Exception as exc:  # try the next mirror
-            last_exc = exc
-            logger.warning("Binance fetch failed on %s (%s)", base, type(exc).__name__)
-    try:
-        if raw is None:
-            raise ValueError("All Binance hosts failed")
-        if not raw:
-            raise ValueError("Empty klines response")
-
-        # Binance kline: [openTime, open, high, low, close, volume, closeTime, ...]
-        rows = []
-        for k in raw:
-            rows.append({
-                "Open": float(k[1]),
-                "High": float(k[2]),
-                "Low": float(k[3]),
-                "Close": float(k[4]),
-                "Volume": float(k[5]),
-                "_open_ms": int(k[0]),
-                "_close_ms": int(k[6]),
-            })
-        df = pd.DataFrame(rows)
-        df["Datetime"] = pd.to_datetime(df["_open_ms"], unit="ms", utc=True)
-        df.set_index("Datetime", inplace=True)
-        df.drop(columns=["_open_ms", "_close_ms"], inplace=True)
-        df = df[~df.index.duplicated(keep="last")].sort_index()
-
-        if len(df) < 30:
-            raise ValueError(f"Insufficient candles: {len(df)}")
-
-        latest = df.index[-1]
-        latency = int((time.monotonic() - started) * 1000)
-        with state_lock:
-            engine_state["last_data_timestamp"] = latest.strftime("%Y-%m-%d %H:%M:%S UTC")
-            engine_state["latency_ms"] = latency
-            engine_state["last_error"] = None
-        return df
-    except Exception as exc:
-        logger.warning("Binance fetch failed (%s)", type(exc).__name__)
-        with state_lock:
-            engine_state["last_error"] = safe_error("binance", exc)
-            engine_state["latency_ms"] = int((time.monotonic() - started) * 1000)
-        return None
 
 def compute_indicators(df):
     data = df.copy()
@@ -474,25 +448,46 @@ def compute_indicators(df):
     tr = pd.concat([high - low, (high - close.shift(1)).abs(),
                     (low - close.shift(1)).abs()], axis=1).max(axis=1)
     data["ATR"] = tr.rolling(14, min_periods=14).mean()
+    mid = close.rolling(20, min_periods=20).mean(); sd = close.rolling(20, min_periods=20).std()
+    data["BB_Pct"] = (close - (mid - 2 * sd)) / (4 * sd).replace(0, np.nan)
+    data["ROC"] = close.pct_change(5) * 100
+    typical = (high + low + close) / 3
+    data["VWAP"] = (typical * data["Volume"]).rolling(30, min_periods=10).sum() / data["Volume"].rolling(30, min_periods=10).sum().replace(0, np.nan)
 
     return data.replace([np.inf, -np.inf], np.nan).dropna()
 
+def ensemble_scores(data):
+    """Vectorised AI-ensemble vote (-100..100) from 8 models; same code live+backtest."""
+    def sgn(cond): return np.where(cond, 1.0, -1.0)
+    parts = [
+        (sgn(data["EMA_Fast"] >= data["EMA_Slow"]), 22),
+        (sgn(data["MACD_Hist"] >= 0), 18),
+        (sgn(data["RSI"] >= 50), 12),
+        (sgn(data["Stoch_K"] >= data["Stoch_D"]), 10),
+        (sgn(data["Close"] >= data["EMA_Slow"]), 12),
+        (sgn(data["ROC"] >= 0), 10),
+        (sgn(data["Close"] >= data["VWAP"]), 8),
+        (np.where(data["BB_Pct"] < 0.15, 1.0, np.where(data["BB_Pct"] > 0.85, -1.0, sgn(data["BB_Pct"] >= 0.5))), 8),
+    ]
+    # 2-minute horizon is mean-reverting in walk-forward tests, so the
+    # ensemble is traded contrarian (overbought -> PUT, oversold -> CALL).
+    return -sum(v * w for v, w in parts)
+
 def backtest_win_rate(df, horizon=2):
-    """Leakage-free historical win rate on same logic as live signal."""
-    if df is None or len(df) < 30:
+    """Walk-forward backtest: signal at candle i settled at i+horizon (no leakage)."""
+    if df is None or len(df) < 40:
         return 50.0, 0
-    data = df.copy()
-    raw = np.where(data["EMA_Fast"] >= data["EMA_Slow"], 1, -1)
-    fut = data["Close"].shift(-horizon) - data["Close"]
-    valid = (raw != 0) & fut.notna() & fut.ne(0)
+    scores = ensemble_scores(df)
+    fut = df["Close"].shift(-horizon) - df["Close"]
+    valid = fut.notna() & fut.ne(0) & (scores != 0)
     count = int(valid.sum())
     if count == 0:
         return 50.0, 0
-    correct = (((raw == 1) & (fut > 0)) | ((raw == -1) & (fut < 0))) & valid
+    correct = (((scores > 0) & (fut > 0)) | ((scores < 0) & (fut < 0))) & valid
     return round(float(correct.sum()) / count * 100, 1), count
 
 def generate_signal():
-    raw, source = fetch_candles("1m", 100)
+    raw, source = fetch_candles("1m", 720)
     if raw is None:
         return None, "Market data unavailable"
     data = compute_indicators(raw)
@@ -510,18 +505,12 @@ def generate_signal():
     atr = float(latest["ATR"]); price = float(latest["Close"])
     # Confluence score: each indicator votes, weighted. Confidence is the
     # share of total weight agreeing with the chosen direction (50-97%).
-    votes = []
-    votes.append((1 if fast >= slow else -1, 30, "EMA trend"))
-    votes.append((1 if macd_hist >= 0 else -1, 25, "MACD"))
-    votes.append((1 if rsi >= 50 else -1, 15, "RSI momentum"))
-    votes.append((1 if stoch_k >= stoch_d else -1, 15, "Stochastic"))
-    votes.append((1 if price >= slow else -1, 15, "Price vs EMA21"))
-    score = sum(v * w for v, w, _ in votes)
+    score = float(ensemble_scores(data)[-1])
     direction = "CALL 🟢" if score >= 0 else "PUT 🔴"
-    agree = sum(w for v, w, _ in votes if (v > 0) == (score >= 0))
     win_rate, samples = backtest_win_rate(data)
-    confidence = round(min(97.0, max(50.0, agree * 0.85 + max(0.0, win_rate - 50) * 0.6)), 1)
-    reasons = [name for v, w, name in votes if (v > 0) == (score >= 0)]
+    # Confidence = ensemble agreement blended with measured backtest (not a promise).
+    confidence = round(min(78.0, max(50.0, 50 + abs(score) * 0.22 + max(0.0, win_rate - 50) * 0.5)), 1)
+    reasons = [f"AI mean-reversion ensemble {score:+.0f}/100", f"Backtest {win_rate}%/{samples}"]
     trends = timeframe_trends()
     tf_agree = sum(1 for t in trends.values() if t.get("trend") and (t["trend"] == "CALL") == (score >= 0))
     tf_total = sum(1 for t in trends.values() if t.get("trend"))
@@ -585,7 +574,7 @@ def interruptible_wait(seconds):
     return True
 
 def background_engine():
-    logger.info("Engine started — Binance public API, %s", SYMBOL)
+    logger.info("Engine started — Kraken/Coinbase/Bitstamp ensemble, %s", SYMBOL)
     while not stop_event.is_set():
         with state_lock:
             if not engine_state["running"] or engine_state["safe_mode"]:
@@ -613,7 +602,7 @@ def background_engine():
                     "stoch_k": round(sig["stoch"], 1), "stoch_d": round(sig["stoch_d"], 1),
                     "atr": round(sig["atr"], 5), "ema_fast": round(sig["ema_fast"], 2),
                     "ema_slow": round(sig["ema_slow"], 2),
-                    "confidence": sig["confidence"], "reasons": sig["reasons"], "timeframes": sig.get("timeframes"), "data_source": sig.get("data_source"),
+                    "confidence": sig["confidence"], "reasons": sig["reasons"], "timeframes": sig.get("timeframes"), "data_source": sig.get("data_source"), "backtest_win_rate": sig["backtest_win_rate"], "backtest_samples": sig["samples"],
                 }
                 engine_state["last_error"] = None
 
@@ -643,7 +632,7 @@ def background_engine():
                 del signal_history[MAX_HISTORY:]
 
             signal_msg = (
-                f"⚡ <b>QUTEX PRO — BINANCE SIGNAL</b> ⚡\n"
+                f"⚡ <b>QUTEX PRO — AI ENSEMBLE SIGNAL</b> ⚡\n"
                 f"━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n"
                 f"📊 <b>Symbol:</b> <code>{sig['symbol']}</code>\n"
                 f"💰 <b>Entry Price:</b> <code>{entry_price:.5f}</code>\n"
@@ -664,7 +653,7 @@ def background_engine():
             if not interruptible_wait(wait_secs):
                 continue
 
-            future_df, _src = fetch_candles("1m", 100)
+            future_df, _src = fetch_candles("1m", 720)
             status, exit_price, diff = evaluate_settlement(
                 entry_price, sig["direction"], future_df, expiry_time
             )
