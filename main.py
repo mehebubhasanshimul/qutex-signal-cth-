@@ -11,12 +11,12 @@ import requests
 from flask import Flask, render_template_string, request, redirect, url_for, abort
 
 # =========================================================
-# Qutex Signal CTH - Flask + Telegram + Kraken/Coinbase/Bitstamp public APIs
+# Qutex Signal CTH - Flask + Telegram + Yahoo Finance public chart API (USD pairs only)
 # Developer: @SHADOW_JOKER_CTH
 # =========================================================
 
 PROJECT_NAME = "Qutex Signal CTH"
-VERSION = "2.3.0"
+VERSION = "2.4.0"
 DEVELOPER_CREDIT = "@SHADOW_JOKER_CTH"
 
 TELEGRAM_BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
@@ -32,31 +32,37 @@ RESULT_GIF_URL = UP_GIF_URL
 def direction_gif(direction):
     return UP_GIF_URL if "CALL" in str(direction) else DOWN_GIF_URL
 
-# Free public candle APIs (no key): Kraken primary, Coinbase + Bitstamp
-# cross-check/fallback. Twelve Data is used only if TWELVEDATA_API_KEY is set.
-SYMBOL = os.getenv("QUTEX_SYMBOL", "BTCUSD")
+# Free public candle API (no key): Yahoo Finance. Twelve Data is used
+# only if TWELVEDATA_API_KEY is set.
+SYMBOL = os.getenv("QUTEX_SYMBOL", "EURUSD")
 EXPIRY_SECONDS = 120
 LOOP_PAUSE_SECONDS = 60
 DATA_INTERVAL = "1m"
 TIMEFRAMES = ["1m", "5m", "15m"]
 TWELVEDATA_API_KEY = os.getenv("TWELVEDATA_API_KEY", "").strip()
-# Multi-market catalogue. Crypto: Kraken/Coinbase/Bitstamp public APIs.
+# USD pairs only catalogue (no crypto).
 # Forex/stocks/indices: Yahoo Finance public chart API (no key; may be
 # delayed, markets closed on weekends). Twelve Data optional with key.
 MARKETS = {
- "BTCUSD": {"label":"BTC/USD","group":"Crypto","kraken":"XBTUSD","coinbase":"BTC-USD","bitstamp":"btcusd","yahoo":"BTC-USD","td":"BTC/USD"},
- "ETHUSD": {"label":"ETH/USD","group":"Crypto","kraken":"ETHUSD","coinbase":"ETH-USD","bitstamp":"ethusd","yahoo":"ETH-USD","td":"ETH/USD"},
- "EURUSD": {"label":"EUR/USD","group":"Forex","yahoo":"EURUSD=X","td":"EUR/USD"},
- "GBPUSD": {"label":"GBP/USD","group":"Forex","yahoo":"GBPUSD=X","td":"GBP/USD"},
- "USDJPY": {"label":"USD/JPY","group":"Forex","yahoo":"USDJPY=X","td":"USD/JPY"},
- "XAUUSD": {"label":"Gold XAU/USD","group":"Forex","yahoo":"GC=F","td":"XAU/USD"},
- "AAPL": {"label":"Apple AAPL","group":"Stocks","yahoo":"AAPL","td":"AAPL"},
- "TSLA": {"label":"Tesla TSLA","group":"Stocks","yahoo":"TSLA","td":"TSLA"},
- "NVDA": {"label":"NVIDIA NVDA","group":"Stocks","yahoo":"NVDA","td":"NVDA"},
- "SPX": {"label":"S&P 500","group":"Indices","yahoo":"^GSPC","td":"SPX"},
- "NASDAQ": {"label":"Nasdaq","group":"Indices","yahoo":"^IXIC","td":"IXIC"},
+ "EURUSD": {"label":"EUR/USD","group":"Forex USD","yahoo":"EURUSD=X","td":"EUR/USD"},
+ "GBPUSD": {"label":"GBP/USD","group":"Forex USD","yahoo":"GBPUSD=X","td":"GBP/USD"},
+ "USDJPY": {"label":"USD/JPY","group":"Forex USD","yahoo":"USDJPY=X","td":"USD/JPY"},
+ "AUDUSD": {"label":"AUD/USD","group":"Forex USD","yahoo":"AUDUSD=X","td":"AUD/USD"},
+ "NZDUSD": {"label":"NZD/USD","group":"Forex USD","yahoo":"NZDUSD=X","td":"NZD/USD"},
+ "USDCAD": {"label":"USD/CAD","group":"Forex USD","yahoo":"USDCAD=X","td":"USD/CAD"},
+ "USDCHF": {"label":"USD/CHF","group":"Forex USD","yahoo":"USDCHF=X","td":"USD/CHF"},
+ "XAUUSD": {"label":"Gold XAU/USD","group":"Metals USD","yahoo":"GC=F","td":"XAU/USD"},
+ "XAGUSD": {"label":"Silver XAG/USD","group":"Metals USD","yahoo":"SI=F","td":"XAG/USD"},
+ "AAPL": {"label":"Apple AAPL (USD)","group":"Stocks USD","yahoo":"AAPL","td":"AAPL"},
+ "TSLA": {"label":"Tesla TSLA (USD)","group":"Stocks USD","yahoo":"TSLA","td":"TSLA"},
+ "NVDA": {"label":"NVIDIA NVDA (USD)","group":"Stocks USD","yahoo":"NVDA","td":"NVDA"},
+ "MSFT": {"label":"Microsoft MSFT (USD)","group":"Stocks USD","yahoo":"MSFT","td":"MSFT"},
+ "AMZN": {"label":"Amazon AMZN (USD)","group":"Stocks USD","yahoo":"AMZN","td":"AMZN"},
+ "SPX": {"label":"S&P 500 (USD)","group":"Indices USD","yahoo":"^GSPC","td":"SPX"},
+ "NASDAQ": {"label":"Nasdaq (USD)","group":"Indices USD","yahoo":"^IXIC","td":"IXIC"},
+ "DJI": {"label":"Dow Jones (USD)","group":"Indices USD","yahoo":"^DJI","td":"DJI"},
 }
-if SYMBOL not in MARKETS: SYMBOL = "BTCUSD"
+if SYMBOL not in MARKETS: SYMBOL = "EURUSD"
 
 logging.basicConfig(
     level=os.getenv("LOG_LEVEL", "INFO"),
@@ -191,7 +197,7 @@ h2{margin:24px 2px 12px;font-size:19px;color:#e2e8f0}
 <div class="stat"><div class="k">Latest Candle</div><div class="v" style="font-size:12.5px">{{ state.last_data_timestamp }}</div></div>
 </div>
 
-<h2>🌍 Market Selector — Crypto · Forex · Stocks · Indices</h2>
+<h2>🌍 Market Selector — USD Pairs Only (Forex · Gold · Stocks · Indices)</h2>
 <form method="get" style="display:flex;gap:8px;flex-wrap:wrap">
 <select name="market" style="flex:1;min-width:200px;padding:12px;border-radius:12px;background:#0b1120;color:#e5edf8;border:1px solid #334155;font-size:15px">
 {% for k,v in markets.items() %}<option value="{{k}}" {% if k==selected %}selected{% endif %}>{{v.group}} — {{v.label}}</option>{% endfor %}
@@ -247,7 +253,7 @@ RSI <b>{{ s.rsi }}</b> · MACD <b>{{ s.macd_hist }}</b> · Stoch <b>{{ s.stoch }
 {% else %}
 <div class="notice">Set CONTROL_SECRET in environment variables to enable protected Start/Stop controls.</div>
 {% endif %}
-<div class="notice"><b>Data:</b> Kraken/Coinbase/Bitstamp public candles (no Binance). AI ensemble + walk-forward backtest shown; no accuracy is guaranteed. <b>Settlement:</b> entry close vs close at 2-min expiry. Session stats reset when the server restarts.<br>⚠ Educational signals only — past accuracy does not guarantee future results or profit. Trade at your own risk.</div>
+<div class="notice"><b>Data:</b> Yahoo Finance public candles, USD pairs only (no BTC/crypto, no Binance). AI ensemble + walk-forward backtest shown; no accuracy is guaranteed. <b>Settlement:</b> entry close vs close at 2-min expiry. Session stats reset when the server restarts.<br>⚠ Educational signals only — past accuracy does not guarantee future results or profit. Trade at your own risk.</div>
 <div class="footer">{{ developer }} · {{ project_name }}</div>
 </div>
 </body></html>
@@ -346,45 +352,11 @@ def _df_from_rows(rows):
     df.drop(columns=["_open_ms"], inplace=True)
     return df[~df.index.duplicated(keep="last")].sort_index()
 
-def fetch_kraken_klines(interval="1m", limit=100, cfg=None):
-    mins = {"1m": 1, "5m": 5, "15m": 15}[interval]
-    r = requests.get("https://api.kraken.com/0/public/OHLC",
-                     params={"pair": cfg["kraken"], "interval": mins}, timeout=15)
-    r.raise_for_status()
-    result = r.json().get("result", {})
-    rows_raw = next((v for k, v in result.items() if k != "last"), [])
-    rows = [{"Open": float(k[1]), "High": float(k[2]), "Low": float(k[3]),
-             "Close": float(k[4]), "Volume": float(k[6]),
-             "_open_ms": int(k[0]) * 1000} for k in rows_raw[-limit:]]
-    return _df_from_rows(rows) if rows else None
-
-def fetch_coinbase_klines(interval="1m", limit=100, cfg=None):
-    secs = {"1m": 60, "5m": 300, "15m": 900}[interval]
-    r = requests.get(f"https://api.exchange.coinbase.com/products/{cfg['coinbase']}/candles",
-                     params={"granularity": secs}, timeout=15,
-                     headers={"User-Agent": "QutexSignalCTH/2.0"})
-    r.raise_for_status()
-    rows = [{"Open": float(k[3]), "High": float(k[2]), "Low": float(k[1]),
-             "Close": float(k[4]), "Volume": float(k[5]),
-             "_open_ms": int(k[0]) * 1000} for k in reversed(r.json()[:limit])]
-    return _df_from_rows(rows) if rows else None
-
-def fetch_bitstamp_klines(interval="1m", limit=100, cfg=None):
-    secs = {"1m": 60, "5m": 300, "15m": 900}[interval]
-    r = requests.get(f"https://www.bitstamp.net/api/v2/ohlc/{cfg['bitstamp']}/",
-                     params={"step": secs, "limit": min(limit, 1000)}, timeout=15,
-                     headers={"User-Agent": "QutexSignalCTH/2.2"})
-    r.raise_for_status()
-    rows = [{"Open": float(k["open"]), "High": float(k["high"]), "Low": float(k["low"]),
-             "Close": float(k["close"]), "Volume": float(k["volume"]),
-             "_open_ms": int(k["timestamp"]) * 1000} for k in r.json()["data"]["ohlc"][-limit:]]
-    return _df_from_rows(rows) if rows else None
-
 def fetch_twelvedata_klines(interval="1m", limit=100, cfg=None):
     if not TWELVEDATA_API_KEY:
         return None
     r = requests.get("https://api.twelvedata.com/time_series",
-                     params={"symbol": cfg.get("td","BTC/USD"), "interval": interval,
+                     params={"symbol": cfg.get("td","EUR/USD"), "interval": interval,
                              "outputsize": limit, "apikey": TWELVEDATA_API_KEY}, timeout=15)
     r.raise_for_status()
     vals = r.json().get("values", [])
@@ -415,13 +387,8 @@ def fetch_yahoo_klines(interval="1m", limit=300, cfg=None):
     return _df_from_rows(rows[-limit:]) if rows else None
 
 def market_sources(cfg):
-    src = []
-    if cfg.get("kraken"): src.append(("Kraken", fetch_kraken_klines))
-    if cfg.get("coinbase"): src.append(("Coinbase", fetch_coinbase_klines))
-    if cfg.get("bitstamp"): src.append(("Bitstamp", fetch_bitstamp_klines))
-    if cfg.get("yahoo"): src.append(("Yahoo", fetch_yahoo_klines))
-    src.append(("TwelveData", fetch_twelvedata_klines))
-    return src
+    # USD pairs only: Yahoo public chart API + optional Twelve Data key.
+    return [("Yahoo", fetch_yahoo_klines), ("TwelveData", fetch_twelvedata_klines)]
 
 def fetch_candles(interval="1m", limit=300, market=None):
     """Ensemble candles: median OHLC across free public sources aligned by time.
@@ -630,7 +597,7 @@ def interruptible_wait(seconds):
     return True
 
 def background_engine():
-    logger.info("Engine started — Kraken/Coinbase/Bitstamp ensemble, %s", SYMBOL)
+    logger.info("Engine started — USD pairs AI ensemble, %s", SYMBOL)
     while not stop_event.is_set():
         with state_lock:
             if not engine_state["running"] or engine_state["safe_mode"]:

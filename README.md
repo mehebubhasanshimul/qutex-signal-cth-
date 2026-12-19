@@ -1,34 +1,27 @@
-# Qutex Signal CTH v2.3.0
+# Qutex Signal CTH v2.4.0 — USD Pairs Only
 
-AI-ensemble signal + accuracy dashboard for BTCUSD (2-minute expiry),
-developed by `@SHADOW_JOKER_CTH` · MEHEBUB HASAN SHIMUL · CYBER TEAM HELP.
+AI-ensemble signal + accuracy dashboard, **USD pairs only (no BTC/crypto,
+no Binance)**, by `@SHADOW_JOKER_CTH` · MEHEBUB HASAN SHIMUL · CYBER TEAM HELP.
+
+## Markets (17)
+- Forex USD: EUR/USD, GBP/USD, USD/JPY, AUD/USD, NZD/USD, USD/CAD, USD/CHF
+- Metals USD: Gold XAU/USD, Silver XAG/USD
+- Stocks USD: AAPL, TSLA, NVDA, MSFT, AMZN
+- Indices USD: S&P 500, Nasdaq, Dow Jones
+
+Data: Yahoo Finance public chart API (no key, may be delayed; forex/stock/
+index markets close weekends/holidays) + Twelve Data only if
+`TWELVEDATA_API_KEY` is set.
 
 ## Features
-- **No Binance.** Free public candle APIs (no key): Kraken, Coinbase
-  Exchange and Bitstamp, median-combined per candle. Twelve Data is used
-  only if `TWELVEDATA_API_KEY` is set (it requires a key).
-- **AI ensemble:** 8 models (EMA, MACD, RSI, Stochastic, price-vs-EMA,
-  ROC momentum, VWAP, Bollinger) traded mean-reversion style for the
-  2-minute horizon, plus 1m/5m/15m timeframe confluence.
-- **Walk-forward backtest:** same ensemble settled candle-by-candle with
-  no leakage; measured win rate + sample count shown on the dashboard.
-  Measured backtest was ~56% over ~690 candles at build time — **no 70%
-  accuracy or profit is guaranteed**; live session accuracy is the real
-  result and can be lower.
-- **Correct settlement:** entry close vs close at 2-minute expiry →
-  WIN / LOSS / DRAW, with session/last-10/20/CALL/PUT accuracy.
-- **Security:** sanitized errors; tokens never reach dashboard/API/logs.
-- **Telegram:** UP/DOWN GIF signal + settlement messages.
+- Market selector on dashboard, `/api/markets`, `/api/analysis?market=EURUSD`
+- AI mean-reversion ensemble (EMA/MACD/RSI/Stochastic/ROC/VWAP/Bollinger)
+  + 1m/5m/15m confluence, per-market analysis
+- Walk-forward backtest win rate + samples shown per market.
+  Measured backtests are roughly 45–56% depending on market —
+  **no 70% accuracy or profit is guaranteed.**
+- Correct WIN/LOSS/DRAW settlement, session accuracy, UP/DOWN GIF Telegram.
+- Sanitized errors; tokens never reach dashboard/API/logs.
 
-## Deployment on Render
 Env: `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID=@qutexsignalcth`,
-optional `CONTROL_SECRET`, `QUTEX_SYMBOL=BTCUSD`, optional
-`TWELVEDATA_API_KEY`. Keep `workers 1`.
-
-## Multi-market (v2.3.0)
-Market selector on the dashboard + `/api/markets` + `/api/analysis?market=EURUSD`:
-Crypto BTC/ETH (Kraken/Coinbase/Bitstamp/Yahoo), Forex EUR/USD, GBP/USD,
-USD/JPY, Gold (Yahoo public chart API, no key), Stocks AAPL/TSLA/NVDA,
-Indices S&P 500/Nasdaq. Per-market AI ensemble analysis with measured
-walk-forward backtest. Yahoo data may be delayed; forex/stock/index
-markets close on weekends/holidays. No accuracy/profit guarantee.
+`QUTEX_SYMBOL=EURUSD`, optional `CONTROL_SECRET`, `TWELVEDATA_API_KEY`.

@@ -14,5 +14,5 @@ services:
         value: "@qutexsignalcth"
       - key: CONTROL_SECRET
         sync: false
-      - key: BINANCE_SYMBOL
-        value: BTCUSDT
+      - key: QUTEX_SYMBOL
+        value: EURUSD
