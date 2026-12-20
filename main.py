@@ -18,7 +18,7 @@ from flask import Flask, Response, render_template_string, request, redirect, ur
 # =========================================================
 
 PROJECT_NAME = "Qutex Signal CTH"
-VERSION = "2.9.0"
+VERSION = "2.9.1"
 DEVELOPER_CREDIT = "@SHADOW_JOKER_CTH"
 
 TELEGRAM_BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
@@ -135,6 +135,28 @@ MARKETS = {
 }
 if SYMBOL not in MARKETS: SYMBOL = "DXY"
 
+def market_weekend_status(market, now=None):
+    """Weekend badge for non-crypto markets.
+
+    Binance crypto trades 24/7. Forex/metals/stocks/indices/DXY are
+    closed over the weekend (UTC Sat/Sun), so any candle then is the
+    last Friday close -- stale, not a live signal. The badge says so
+    plainly instead of letting an old signal look live.
+    """
+    cfg = MARKETS.get(market, {})
+    if "binance" in cfg:
+        return {"weekend_closed": False, "market_status": "open_24_7",
+                "status_badge": "🟢 LIVE 24/7"}
+    now = now or datetime.now(timezone.utc)
+    if now.weekday() >= 5:  # Saturday / Sunday (UTC)
+        return {"weekend_closed": True, "market_status": "weekend_closed",
+                "status_badge": "🔴 বন্ধ — সোমবার খুলবে"}
+    return {"weekend_closed": False, "market_status": "weekday",
+            "status_badge": ""}
+
+def all_market_statuses(now=None):
+    return {k: market_weekend_status(k, now) for k in MARKETS}
+
 logging.basicConfig(
     level=os.getenv("LOG_LEVEL", "INFO"),
     format="%(asctime)s %(levelname)s %(threadName)s: %(message)s",
@@ -228,6 +250,10 @@ h2{margin:24px 2px 12px;font-size:19px;color:#e2e8f0}
 .res.DRAW{background:#27200a;color:#fbbf24;border-color:#a16207}
 .res.PENDING{background:#111827;color:#93c5fd;border-color:#334155;animation:pulse 1.4s infinite}
 .res.UNAVAILABLE{background:#111827;color:#94a3b8;border-color:#334155}
+.badge{display:inline-block;font-size:12.5px;font-weight:800;padding:4px 12px;border-radius:999px;border:1px solid;vertical-align:middle}
+.badge.closed{background:#450a0a;color:#fca5a5;border-color:#b91c1c}
+.badge.live24{background:#052e16;color:#4ade80;border-color:#15803d}
+.weekend-banner{margin-top:14px;background:#450a0a;border:1px solid #b91c1c;color:#fecaca;border-radius:12px;padding:12px 14px;font-size:14px;text-align:center;line-height:1.7}
 .price{margin-top:10px;font-size:16.5px;font-weight:700;color:#f1f5f9}
 .price .arr{color:#64748b;padding:0 4px}
 .meta{margin-top:7px;color:#8ea3bd;font-size:12.5px;line-height:1.65}
@@ -269,12 +295,15 @@ h2{margin:24px 2px 12px;font-size:19px;color:#e2e8f0}
 </div>
 
 <h2>🌍 Multi-Market Analysis — Binance / USD Forex / Share Bazar</h2>
+{% if weekend_now %}<div class="weekend-banner">🔴 <b>Weekend — Forex / Gold / Share / DXY বন্ধ, সোমবার খুলবে।</b><br>শুধু <b>Binance crypto</b> এখন লাইভ (24/7)। বন্ধ মার্কেটের সিগন্যাল শুক্রবারের শেষ candle-এর হিসাব — আজ ওই সিগন্যাল ধরে ট্রেড কোরো না।</div>{% endif %}
 <div class="notice"><b>Binance</b> crypto + <b>USD Forex</b> (Quotex/Pocket-style pair names) + <b>US Stocks/Indices</b>। কোনো broker login/SSID লাগে না; data real-market public candle, broker OTC feed নয়। মার্কেট সিলেক্ট করে Analyze দাও।</div>
 <form method="get" style="display:flex;gap:8px;flex-wrap:wrap">
 <select name="market" style="flex:1;min-width:200px;padding:12px;border-radius:12px;background:#0b1120;color:#e5edf8;border:1px solid #334155;font-size:15px">
-{% for k,v in markets.items() %}<option value="{{k}}" {% if k==selected %}selected{% endif %}>{{v.group}} — {{v.label}}</option>{% endfor %}
+{% for k,v in markets.items() %}<option value="{{k}}" {% if k==selected %}selected{% endif %}>{{v.group}} — {{v.label}}{% if market_statuses[k].weekend_closed %} — 🔴 বন্ধ (সোমবার){% elif market_statuses[k].market_status=='open_24_7' %} — 🟢 LIVE 24/7{% endif %}</option>{% endfor %}
 </select><button style="padding:12px 22px;border:0;border-radius:12px;background:linear-gradient(90deg,#2563eb,#7c3aed);color:#fff;font-weight:800">Analyze</button></form>
 {% if analysis %}<div class="sig" style="margin-top:12px"><div class="meta" style="font-size:14px;line-height:1.9">
+{% if analysis.status_badge %}<span class="badge {{ 'closed' if analysis.weekend_closed else 'live24' }}">{{analysis.status_badge}}</span><br>{% endif %}
+{% if analysis.weekend_closed %}⚠ এই মার্কেট weekend-এ বন্ধ — নিচের হিসাব শুক্রবারের শেষ candle-এর, লাইভ সিগন্যাল নয়। সোমবার মার্কেট খুললে লাইভ হবে।<br>{% endif %}
 {% if analysis.error %}⚠ {{analysis.label}}: {{analysis.error}} (market may be closed){% else %}
 <b>{{analysis.label}}</b> ({{analysis.group}}) · {{analysis.direction}} · Price <b>{{analysis.price}}</b><br>
 🎯 Confidence <b>{{analysis.confidence}}%</b> · Backtest <b>{{analysis.backtest_win_rate}}%</b> / {{analysis.backtest_samples}} candles · RSI <b>{{analysis.rsi}}</b><br>
@@ -711,6 +740,11 @@ def background_engine():
                 continue
 
         try:
+            if market_weekend_status(SYMBOL)["weekend_closed"]:
+                with state_lock:
+                    engine_state["last_error"] = "Weekend — primary market closed (সোমবার খুলবে); stale Friday signals are not sent. Binance crypto markets stay live 24/7."
+                stop_event.wait(60)
+                continue
             sig, err = generate_signal()
             if sig is None:
                 with state_lock:
@@ -862,11 +896,12 @@ def analyze_market(market):
     hit = _analysis_cache.get(market)
     if hit and now - hit[0] < 60:
         return hit[1]
+    status = market_weekend_status(market)
     sig, err = generate_signal(market)
     if sig is None:
-        out = {"symbol": market, "label": MARKETS[market]["label"], "group": MARKETS[market]["group"], "error": err}
+        out = {"symbol": market, "label": MARKETS[market]["label"], "group": MARKETS[market]["group"], "error": err, **status}
     else:
-        out = {"symbol": market, "label": sig["label"], "group": sig["group"],
+        out = {"symbol": market, "label": sig["label"], "group": sig["group"], **status,
                "direction": sig["direction"], "price": sig["price"],
                "confidence": sig["confidence"], "backtest_win_rate": sig["backtest_win_rate"],
                "backtest_samples": sig["samples"], "rsi": round(sig["rsi"],1),
@@ -893,7 +928,9 @@ def api_scan():
 
 @app.route("/api/markets")
 def api_markets():
-    return {"status": "ok", "markets": [{"symbol": k, "label": v["label"], "group": v["group"]} for k, v in MARKETS.items()]}
+    return {"status": "ok", "version": VERSION,
+            "markets": [{"symbol": k, "label": v["label"], "group": v["group"],
+                         **market_weekend_status(k)} for k, v in MARKETS.items()]}
 
 @app.route("/gif/up.gif")
 def gif_up():
@@ -918,6 +955,8 @@ def home():
         project_name=PROJECT_NAME, developer=DEVELOPER_CREDIT, version=VERSION,
         state=snapshot, symbol=MARKETS[SYMBOL]["label"], control_enabled=bool(CONTROL_SECRET),
         history=history, stats=compute_stats(history), markets=MARKETS, selected=selected, analysis=analysis,
+        market_statuses=all_market_statuses(),
+        weekend_now=any(v["weekend_closed"] for v in all_market_statuses().values()),
         up_gif=UP_GIF_URL, down_gif=DOWN_GIF_URL,
     )
 
@@ -940,7 +979,8 @@ def health():
         return {"status": "ok", "version": VERSION, "running": engine_state["running"],
                 "last_error": engine_state["last_error"],
                 "engine_alive": bool(_engine_thread and _engine_thread.is_alive()),
-                "total_signals": engine_state["total_signals"]}
+                "total_signals": engine_state["total_signals"],
+                "primary_market": SYMBOL, **market_weekend_status(SYMBOL)}
 
 @app.route("/control", methods=["POST"])
 def control():

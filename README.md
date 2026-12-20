@@ -1,4 +1,4 @@
-# Qutex Signal CTH v2.9.0 — Multi-Market (Binance + USD Forex + Stocks)
+# Qutex Signal CTH v2.9.1 — Multi-Market (Binance + USD Forex + Stocks)
 
 AI-ensemble signal + accuracy dashboard by `@SHADOW_JOKER_CTH` ·
 MEHEBUB HASAN SHIMUL · CYBER TEAM HELP.
@@ -35,3 +35,13 @@ Env: `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID=@qutexsignalcth`,
 ## v2.9.0 — Multi-market (2026-12-20)
 - Binance public candles + USD forex + metals + US stocks/indices added
   (23 markets), Quotex/Pocket-style pair names, no login.
+
+## v2.9.1 — Weekend closed badge (2026-12-20)
+- Non-crypto markets (forex/metals/stocks/indices/DXY) show
+  "🔴 বন্ধ — সোমবার খুলবে" on Sat/Sun (UTC) in the dashboard
+  selector, analysis card, `/api/markets`, `/api/analysis`,
+  `/api/scan` (`weekend_closed`, `market_status`, `status_badge`)
+  and `/health`. Binance crypto shows "🟢 LIVE 24/7".
+- Weekend banner warns closed-market numbers are Friday's last
+  candle, not live signals. The engine does not send stale
+  weekend signals for a non-crypto primary market.
