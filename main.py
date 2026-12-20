@@ -13,12 +13,12 @@ import requests
 from flask import Flask, Response, render_template_string, request, redirect, url_for, abort
 
 # =========================================================
-# Qutex Signal CTH - Flask + Telegram + Yahoo Finance (US Dollar Index DXY only)
+# Qutex Signal CTH - Binance public + USD forex + stocks (Quotex/Pocket-style pairs, no login)
 # Developer: @SHADOW_JOKER_CTH
 # =========================================================
 
 PROJECT_NAME = "Qutex Signal CTH"
-VERSION = "2.8.0"
+VERSION = "2.9.0"
 DEVELOPER_CREDIT = "@SHADOW_JOKER_CTH"
 
 TELEGRAM_BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
@@ -89,7 +89,7 @@ def make_direction_gif(up=True):
         label = "UP  CALL" if up else "DOWN  PUT"
         d.rounded_rectangle([110, 292, 370, 338], radius=18, fill=(2, 6, 23, 220), outline=main + (255,), width=3)
         d.text((W // 2, 315), label, font=font(30), fill=light + (255,), anchor="mm")
-        d.text((W // 2, 34), "US USD  -  DXY", font=font(28), fill=(226, 232, 240, 255), anchor="mm")
+        d.text((W // 2, 34), "QUTEX  SIGNAL", font=font(28), fill=(226, 232, 240, 255), anchor="mm")
         frames.append(img)
     buf = io.BytesIO()
     frames[0].save(buf, format="GIF", save_all=True, append_images=frames[1:],
@@ -105,9 +105,33 @@ LOOP_PAUSE_SECONDS = 60
 DATA_INTERVAL = "1m"
 TIMEFRAMES = ["1m", "5m", "15m"]
 TWELVEDATA_API_KEY = os.getenv("TWELVEDATA_API_KEY", "").strip()
-# ONLY US Dollar Index (DXY) — US USD. No other markets.
+# Multi-market: Binance public crypto, USD forex, metals, US stocks/indices.
+# Pair names follow Quotex/Pocket style for familiarity; data is real-market
+# public candles (Binance/Yahoo), NOT broker OTC feed, and no login is used.
 MARKETS = {
  "DXY": {"label":"🇺🇸 US Dollar Index (DXY) — US USD","group":"🇺🇸 US USD Index","yahoo":"DX-Y.NYB","td":"DXY"},
+ "BTCUSDT": {"label":"₿ BTC/USDT (Binance)","group":"🟡 Binance Crypto","binance":"BTCUSDT"},
+ "ETHUSDT": {"label":"Ξ ETH/USDT (Binance)","group":"🟡 Binance Crypto","binance":"ETHUSDT"},
+ "BNBUSDT": {"label":"BNB/USDT (Binance)","group":"🟡 Binance Crypto","binance":"BNBUSDT"},
+ "SOLUSDT": {"label":"SOL/USDT (Binance)","group":"🟡 Binance Crypto","binance":"SOLUSDT"},
+ "XRPUSDT": {"label":"XRP/USDT (Binance)","group":"🟡 Binance Crypto","binance":"XRPUSDT"},
+ "DOGEUSDT": {"label":"DOGE/USDT (Binance)","group":"🟡 Binance Crypto","binance":"DOGEUSDT"},
+ "EURUSD": {"label":"EUR/USD","group":"💱 USD Forex (Quotex/Pocket style)","yahoo":"EURUSD=X","td":"EUR/USD"},
+ "GBPUSD": {"label":"GBP/USD","group":"💱 USD Forex (Quotex/Pocket style)","yahoo":"GBPUSD=X","td":"GBP/USD"},
+ "USDJPY": {"label":"USD/JPY","group":"💱 USD Forex (Quotex/Pocket style)","yahoo":"JPY=X","td":"USD/JPY"},
+ "AUDUSD": {"label":"AUD/USD","group":"💱 USD Forex (Quotex/Pocket style)","yahoo":"AUDUSD=X","td":"AUD/USD"},
+ "USDCAD": {"label":"USD/CAD","group":"💱 USD Forex (Quotex/Pocket style)","yahoo":"CAD=X","td":"USD/CAD"},
+ "USDCHF": {"label":"USD/CHF","group":"💱 USD Forex (Quotex/Pocket style)","yahoo":"CHF=X","td":"USD/CHF"},
+ "XAUUSD": {"label":"🥇 Gold XAU/USD","group":"🥇 Metals USD","yahoo":"GC=F","td":"XAU/USD"},
+ "XAGUSD": {"label":"🥈 Silver XAG/USD","group":"🥇 Metals USD","yahoo":"SI=F","td":"XAG/USD"},
+ "AAPL": {"label":"🍎 Apple (AAPL)","group":"📈 US Stocks","yahoo":"AAPL","td":"AAPL"},
+ "TSLA": {"label":"🚗 Tesla (TSLA)","group":"📈 US Stocks","yahoo":"TSLA","td":"TSLA"},
+ "NVDA": {"label":"💚 NVIDIA (NVDA)","group":"📈 US Stocks","yahoo":"NVDA","td":"NVDA"},
+ "MSFT": {"label":"Microsoft (MSFT)","group":"📈 US Stocks","yahoo":"MSFT","td":"MSFT"},
+ "AMZN": {"label":"Amazon (AMZN)","group":"📈 US Stocks","yahoo":"AMZN","td":"AMZN"},
+ "SPX": {"label":"S&P 500","group":"📊 US Indices","yahoo":"^GSPC","td":"SPX"},
+ "NASDAQ": {"label":"Nasdaq 100","group":"📊 US Indices","yahoo":"^NDX","td":"NDX"},
+ "DOW": {"label":"Dow Jones","group":"📊 US Indices","yahoo":"^DJI","td":"DJI"},
 }
 if SYMBOL not in MARKETS: SYMBOL = "DXY"
 
@@ -223,7 +247,7 @@ h2{margin:24px 2px 12px;font-size:19px;color:#e2e8f0}
 <div class="hero">
 <div class="logo">⚡</div>
 <h1>{{ project_name }}</h1>
-<div class="sub">Developer: {{ developer }} · v{{ version }} · 🇺🇸 US USD · US Dollar Index (DXY) Only · 2-Min Expiry Signals</div>
+<div class="sub">Developer: {{ developer }} · v{{ version }} · Binance · USD Forex · Stocks · 2-Min Expiry Signals</div>
 {% if state.safe_mode %}
 <span class="live safe"><span class="dot"></span>SAFE MODE</span>
 {% elif state.running %}
@@ -244,8 +268,8 @@ h2{margin:24px 2px 12px;font-size:19px;color:#e2e8f0}
 <div class="stat"><div class="k">Latest Candle</div><div class="v" style="font-size:12.5px">{{ state.last_data_timestamp }}</div></div>
 </div>
 
-<h2>🇺🇸 US USD — শুধু US Dollar Index (DXY)</h2>
-<div class="notice">শুধু <b>US Dollar Index (DXY)</b> সিগন্যাল। অন্য কোনো মার্কেট নেই।</div>
+<h2>🌍 Multi-Market Analysis — Binance / USD Forex / Share Bazar</h2>
+<div class="notice"><b>Binance</b> crypto + <b>USD Forex</b> (Quotex/Pocket-style pair names) + <b>US Stocks/Indices</b>। কোনো broker login/SSID লাগে না; data real-market public candle, broker OTC feed নয়। মার্কেট সিলেক্ট করে Analyze দাও।</div>
 <form method="get" style="display:flex;gap:8px;flex-wrap:wrap">
 <select name="market" style="flex:1;min-width:200px;padding:12px;border-radius:12px;background:#0b1120;color:#e5edf8;border:1px solid #334155;font-size:15px">
 {% for k,v in markets.items() %}<option value="{{k}}" {% if k==selected %}selected{% endif %}>{{v.group}} — {{v.label}}</option>{% endfor %}
@@ -301,7 +325,7 @@ RSI <b>{{ s.rsi }}</b> · MACD <b>{{ s.macd_hist }}</b> · Stoch <b>{{ s.stoch }
 {% else %}
 <div class="notice">Set CONTROL_SECRET in environment variables to enable protected Start/Stop controls.</div>
 {% endif %}
-<div class="notice"><b>Data:</b> Yahoo Finance public candles, only US Dollar Index (DXY) — US USD. AI ensemble + walk-forward backtest shown; no accuracy is guaranteed. <b>Settlement:</b> entry close vs close at 2-min expiry. Session stats reset when the server restarts.<br>⚠ Educational signals only — past accuracy does not guarantee future results or profit. Trade at your own risk.</div>
+<div class="notice"><b>Data:</b> Binance public klines (crypto) + Yahoo Finance public candles (USD forex, metals, stocks, indices). Quotex/Pocket pair names only for familiarity; no login, no OTC feed. AI ensemble + walk-forward backtest shown; no accuracy is guaranteed. <b>Settlement:</b> entry close vs close at 2-min expiry. Session stats reset when the server restarts.<br>⚠ Educational signals only — past accuracy does not guarantee future results or profit. Trade at your own risk.</div>
 <div class="footer">{{ developer }} · {{ project_name }}</div>
 </div>
 </body></html>
@@ -434,7 +458,28 @@ def fetch_yahoo_klines(interval="1m", limit=300, cfg=None):
                      "_open_ms": int(ts) * 1000})
     return _df_from_rows(rows[-limit:]) if rows else None
 
+def fetch_binance_klines(interval="1m", limit=300, cfg=None):
+    """Binance PUBLIC klines, no API key/login. data-api mirror avoids geo 451."""
+    sym = cfg.get("binance")
+    if not sym: return None
+    last = None
+    for host in ("https://data-api.binance.vision", "https://api.binance.com"):
+        try:
+            r = requests.get(host + "/api/v3/klines",
+                             params={"symbol": sym, "interval": interval, "limit": min(limit, 1000)},
+                             timeout=15)
+            r.raise_for_status()
+            rows = [{"Open": float(k[1]), "High": float(k[2]), "Low": float(k[3]),
+                     "Close": float(k[4]), "Volume": float(k[5]), "_open_ms": int(k[0])}
+                    for k in r.json()]
+            return _df_from_rows(rows) if rows else None
+        except Exception as exc:
+            last = exc
+    raise last
+
 def market_sources(cfg):
+    if cfg.get("binance"):
+        return [("Binance", fetch_binance_klines)]
     return [("Yahoo", fetch_yahoo_klines), ("TwelveData", fetch_twelvedata_klines)]
 
 def fetch_candles(interval="1m", limit=300, market=None):
@@ -658,7 +703,7 @@ def interruptible_wait(seconds):
     return True
 
 def background_engine():
-    logger.info("Engine started — US Dollar Index (DXY) only, %s", SYMBOL)
+    logger.info("Engine started — multi-market, primary %s", SYMBOL)
     while not stop_event.is_set():
         with state_lock:
             if not engine_state["running"] or engine_state["safe_mode"]:
@@ -718,7 +763,7 @@ def background_engine():
             signal_msg = (
                 f"⚡ <b>QUTEX PRO — AI ENSEMBLE SIGNAL</b> ⚡\n"
                 f"━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n"
-                f"🇺🇸 <b>Market:</b> <b>US Dollar Index (DXY) — US USD</b>\n"
+                f"🌍 <b>Market:</b> <b>{sig['label']}</b>\n"
                 f"💰 <b>Entry Price:</b> <code>{entry_price:.5f}</code>\n"
                 f"📈 <b>Direction:</b> <b>{sig['direction']}</b>\n"
                 f"⏳ <b>Expiry:</b> <code>{expiry_time.strftime('%H:%M:%S UTC')}</code> (2 min)\n"
@@ -776,7 +821,7 @@ def background_engine():
             result_msg = (
                 f"{emoji} <b>SETTLEMENT — {status}</b>\n"
                 f"━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n"
-                f"🇺🇸 <b>Market:</b> <b>US Dollar Index (DXY) — US USD</b>\n"
+                f"🌍 <b>Market:</b> <b>{sig['label']}</b>\n"
                 f"📈 <b>Direction:</b> {sig['direction']}\n"
                 f"💰 <b>Entry:</b> <code>{entry_price:.5f}</code>\n"
                 f"🏁 <b>Exit:</b> <code>{exit_price:.5f}</code>\n"
@@ -836,6 +881,14 @@ def api_analysis():
     if market not in MARKETS:
         return {"status": "error", "error": "Unknown market", "markets": list(MARKETS)}, 400
     return {"status": "ok", "version": VERSION, "analysis": analyze_market(market),
+            "disclaimer": "Educational only. No accuracy or profit guaranteed."}
+
+@app.route("/api/scan")
+def api_scan():
+    """Analyze a curated board (cached 60s each); closed markets show error."""
+    board = ["DXY","BTCUSDT","ETHUSDT","EURUSD","GBPUSD","USDJPY","XAUUSD","AAPL","TSLA","SPX"]
+    return {"status": "ok", "version": VERSION,
+            "board": [analyze_market(m) for m in board],
             "disclaimer": "Educational only. No accuracy or profit guaranteed."}
 
 @app.route("/api/markets")
