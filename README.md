@@ -1,4 +1,4 @@
-# Qutex Signal CTH v2.9.1 — Multi-Market (Binance + USD Forex + Stocks)
+# Qutex Signal CTH v2.9.2 — Multi-Market (Binance + USD Forex + Stocks)
 
 AI-ensemble signal + accuracy dashboard by `@SHADOW_JOKER_CTH` ·
 MEHEBUB HASAN SHIMUL · CYBER TEAM HELP.
@@ -45,3 +45,15 @@ Env: `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID=@qutexsignalcth`,
 - Weekend banner warns closed-market numbers are Friday's last
   candle, not live signals. The engine does not send stale
   weekend signals for a non-crypto primary market.
+
+## v2.9.2 — Data freshness / stale-signal guard (2026-12-23)
+- Every analysis (`/api/analysis`, `/api/scan`, dashboard card) now shows
+  the newest candle's age and Dhaka time with a freshness badge:
+  🟢 Live data (≤3 min), 🟡 Delayed data (≤30 min — DXY/gold via Yahoo
+  run ~10 min behind), 🔴 Stale data (>30 min — market closed/holiday,
+  e.g. US stocks overnight returning the last close for hours).
+- The engine never sends a Telegram signal built on a stale candle
+  (>30 min old); it waits and retries instead. This also covers
+  weekday holidays (e.g. Christmas) that the weekend badge cannot.
+- Telegram signals now carry the data-freshness line. No accuracy or
+  profit is guaranteed; delayed/stale labels are shown honestly.

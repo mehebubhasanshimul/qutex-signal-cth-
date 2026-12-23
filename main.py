@@ -5,7 +5,7 @@ import re
 import time
 import logging
 import threading
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 import numpy as np
 import pandas as pd
@@ -18,7 +18,7 @@ from flask import Flask, Response, render_template_string, request, redirect, ur
 # =========================================================
 
 PROJECT_NAME = "Qutex Signal CTH"
-VERSION = "2.9.1"
+VERSION = "2.9.2"
 DEVELOPER_CREDIT = "@SHADOW_JOKER_CTH"
 
 TELEGRAM_BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
@@ -156,6 +156,41 @@ def market_weekend_status(market, now=None):
 
 def all_market_statuses(now=None):
     return {k: market_weekend_status(k, now) for k in MARKETS}
+
+# Data freshness (v2.9.2): some public feeds are delayed (DXY/gold via
+# Yahoo run ~10 min behind) and closed markets (US stocks overnight,
+# holidays) keep returning the last close for hours. A signal computed
+# from an hours-old candle must never look live, so every analysis now
+# carries the candle's age and the engine refuses to send stale signals.
+FRESH_MAX_SECONDS = 180        # <= 3 min: live
+STALE_AFTER_SECONDS = 1800     # > 30 min: stale, not a live signal
+
+def data_freshness(candle_time, now=None):
+    """Age/freshness label for the newest candle used in a signal."""
+    ct = candle_time.to_pydatetime() if hasattr(candle_time, "to_pydatetime") else candle_time
+    if ct.tzinfo is None:
+        ct = ct.replace(tzinfo=timezone.utc)
+    now = now or datetime.now(timezone.utc)
+    age = max(0, int((now - ct).total_seconds()))
+    if age <= FRESH_MAX_SECONDS:
+        level, badge = "fresh", "🟢 Live data"
+    elif age <= STALE_AFTER_SECONDS:
+        level = "delayed"
+        badge = f"🟡 Delayed data ({age // 60} min old)"
+    else:
+        level = "stale"
+        old = f"{age / 3600:.1f}h" if age >= 7200 else f"{age // 60} min"
+        badge = f"🔴 Stale data ({old} old) — not a live signal"
+    dhaka = ct.astimezone(timezone(timedelta(hours=6)))  # Asia/Dhaka, no DST
+    return {
+        "freshness": level,
+        "freshness_badge": badge,
+        "is_stale": level == "stale",
+        "data_age_seconds": age,
+        "data_age_minutes": round(age / 60, 1),
+        "candle_time_utc": ct.astimezone(timezone.utc).strftime("%Y-%m-%d %H:%M UTC"),
+        "candle_time_dhaka": dhaka.strftime("%Y-%m-%d %H:%M") + " Dhaka",
+    }
 
 logging.basicConfig(
     level=os.getenv("LOG_LEVEL", "INFO"),
@@ -304,6 +339,8 @@ h2{margin:24px 2px 12px;font-size:19px;color:#e2e8f0}
 {% if analysis %}<div class="sig" style="margin-top:12px"><div class="meta" style="font-size:14px;line-height:1.9">
 {% if analysis.status_badge %}<span class="badge {{ 'closed' if analysis.weekend_closed else 'live24' }}">{{analysis.status_badge}}</span><br>{% endif %}
 {% if analysis.weekend_closed %}⚠ এই মার্কেট weekend-এ বন্ধ — নিচের হিসাব শুক্রবারের শেষ candle-এর, লাইভ সিগন্যাল নয়। সোমবার মার্কেট খুললে লাইভ হবে।<br>{% endif %}
+{% if analysis.freshness_badge %}{{analysis.freshness_badge}} · Candle: {{analysis.candle_time_dhaka}}<br>{% endif %}
+{% if analysis.is_stale %}⚠ ডেটা পুরনো (মার্কেট বন্ধ বা feed delayed) — এটা লাইভ সিগন্যাল নয়, মার্কেট খুললে আবার চেক করো।<br>{% endif %}
 {% if analysis.error %}⚠ {{analysis.label}}: {{analysis.error}} (market may be closed){% else %}
 <b>{{analysis.label}}</b> ({{analysis.group}}) · {{analysis.direction}} · Price <b>{{analysis.price}}</b><br>
 🎯 Confidence <b>{{analysis.confidence}}%</b> · Backtest <b>{{analysis.backtest_win_rate}}%</b> / {{analysis.backtest_samples}} candles · RSI <b>{{analysis.rsi}}</b><br>
@@ -689,7 +726,7 @@ def generate_signal(market=None):
         "reasons": reasons,
         "ema_fast": fast, "ema_slow": slow, "stoch_d": stoch_d,
         "timeframes": trends, "data_source": source,
-        "candle_time": candle_time,
+        "candle_time": candle_time, **data_freshness(candle_time),
         "symbol": market, "label": MARKETS[market]["label"], "group": MARKETS[market]["group"],
     }, None
 
@@ -751,6 +788,16 @@ def background_engine():
                     engine_state["last_error"] = err
                 stop_event.wait(15)
                 continue
+            if sig.get("is_stale"):
+                # Holiday/closed-market guard: never send a signal built
+                # on a candle older than 30 min as if it were live.
+                with state_lock:
+                    engine_state["last_error"] = (
+                        f"Stale data ({sig['data_age_minutes']} min old, candle "
+                        f"{sig['candle_time_dhaka']}) — market closed or feed "
+                        "delayed; stale signal not sent.")
+                stop_event.wait(60)
+                continue
 
             entry_time = sig["candle_time"]
             expiry_time = entry_time + pd.Timedelta(seconds=EXPIRY_SECONDS)
@@ -787,6 +834,9 @@ def background_engine():
                 "reasons": sig["reasons"],
                 "timeframes": sig.get("timeframes"),
                 "data_source": sig.get("data_source"),
+                "freshness": sig.get("freshness"),
+                "data_age_minutes": sig.get("data_age_minutes"),
+                "candle_time_dhaka": sig.get("candle_time_dhaka"),
                 "move_pct": None,
                 "result": "PENDING",
             }
@@ -803,6 +853,7 @@ def background_engine():
                 f"⏳ <b>Expiry:</b> <code>{expiry_time.strftime('%H:%M:%S UTC')}</code> (2 min)\n"
                 f"🎯 <b>Confidence:</b> <code>{sig['confidence']}%</code> ({ ', '.join(sig['reasons'])})\n"
                 f"📐 <b>Backtest Win Rate:</b> <code>{sig['backtest_win_rate']}%</code> ({sig['samples']} samples)\n"
+                f"🕒 <b>Data:</b> {sig['freshness_badge']} (candle {sig['candle_time_dhaka']})\n"
                 f"📊 <b>Indicators:</b>\n"
                 f"• RSI: <code>{sig['rsi']:.1f}</code> | MACD: <code>{sig['macd']:.4f}</code>\n"
                 f"• Stoch %K: <code>{sig['stoch']:.1f}</code> | ATR: <code>{sig['atr']:.5f}</code>\n"
@@ -906,7 +957,12 @@ def analyze_market(market):
                "confidence": sig["confidence"], "backtest_win_rate": sig["backtest_win_rate"],
                "backtest_samples": sig["samples"], "rsi": round(sig["rsi"],1),
                "data_source": sig["data_source"], "reasons": sig["reasons"],
-               "timeframes": sig["timeframes"]}
+               "timeframes": sig["timeframes"],
+               "freshness": sig["freshness"], "freshness_badge": sig["freshness_badge"],
+               "is_stale": sig["is_stale"], "data_age_seconds": sig["data_age_seconds"],
+               "data_age_minutes": sig["data_age_minutes"],
+               "candle_time_utc": sig["candle_time_utc"],
+               "candle_time_dhaka": sig["candle_time_dhaka"]}
     _analysis_cache[market] = (now, out)
     return out
 
