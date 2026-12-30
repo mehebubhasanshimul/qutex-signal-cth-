@@ -10,6 +10,7 @@ from main import (
     MARKETS,
     ensemble_scores,
     evaluate_settlement,
+    fetch_candles,
     fetch_twelvedata_klines,
     generate_signal,
     market_sources,
@@ -76,22 +77,39 @@ class SignalExpiryTests(unittest.TestCase):
 
 
 class MarketDataProviderTests(unittest.TestCase):
-    def test_crypto_uses_binance_and_forex_uses_twelve_data(self):
+    def test_crypto_and_eurusd_proxy_use_binance(self):
         self.assertEqual(
             market_sources(MARKETS["BTCUSDT"])[0][0],
             "Binance",
         )
         self.assertEqual(
             market_sources(MARKETS["EURUSD"])[0][0],
-            "Twelve Data",
+            "Binance",
         )
+        self.assertEqual(MARKETS["EURUSD"]["binance"], "EURUSDT")
+        self.assertIn("not spot Forex", MARKETS["EURUSD"]["label"])
 
     def test_non_crypto_signal_requires_twelve_data_key(self):
         with patch("main.TWELVEDATA_API_KEY", ""):
-            signal, error = generate_signal("EURUSD")
+            signal, error = generate_signal("AAPL")
 
         self.assertIsNone(signal)
         self.assertIn("TWELVEDATA_API_KEY", error)
+
+    def test_eurusd_proxy_fetches_without_twelve_data_key(self):
+        index = pd.date_range("2026-12-30 12:00", periods=30, freq="min", tz="UTC")
+        candles = pd.DataFrame({
+            "Open": [1.0] * 30, "High": [1.1] * 30, "Low": [0.9] * 30,
+            "Close": [1.0] * 30, "Volume": [1.0] * 30,
+        }, index=index)
+
+        with patch("main.TWELVEDATA_API_KEY", ""), patch(
+            "main.fetch_binance_klines", return_value=candles
+        ):
+            result, source = fetch_candles("1m", 30, "EURUSD")
+
+        self.assertEqual(source, "Binance")
+        self.assertEqual(len(result), 30)
 
     @patch("main.requests.get")
     def test_twelve_data_candles_are_normalized_to_utc(self, get):
@@ -109,7 +127,7 @@ class MarketDataProviderTests(unittest.TestCase):
 
         with patch("main.TWELVEDATA_API_KEY", "test-key"):
             candles = fetch_twelvedata_klines(
-                "1m", 2, MARKETS["EURUSD"]
+                "1m", 2, MARKETS["AAPL"]
             )
 
         self.assertEqual(str(candles.index.tz), "UTC")

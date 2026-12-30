@@ -18,7 +18,7 @@ from flask import Flask, Response, render_template_string, request, redirect, ur
 # =========================================================
 
 PROJECT_NAME = "Qutex Signal CTH"
-VERSION = "2.9.4"
+VERSION = "2.9.5"
 DEVELOPER_CREDIT = "@SHADOW_JOKER_CTH"
 
 TELEGRAM_BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
@@ -97,7 +97,8 @@ def make_direction_gif(up=True):
     _gif_cache[up] = buf.getvalue()
     return _gif_cache[up]
 
-# Binance provides public crypto candles; Twelve Data serves other markets.
+# Binance provides public crypto candles and the EUR/USDT forex proxy;
+# Twelve Data serves other non-crypto markets.
 SYMBOL = os.getenv("QUTEX_SYMBOL", "EURUSD")
 EXPIRY_SECONDS = 120
 LOOP_PAUSE_SECONDS = 60
@@ -105,8 +106,8 @@ DATA_INTERVAL = "1m"
 TIMEFRAMES = ["1m", "5m", "15m"]
 TWELVEDATA_INTERVALS = {"1m": "1min", "5m": "5min", "15m": "15min"}
 TWELVEDATA_API_KEY = os.getenv("TWELVEDATA_API_KEY", "").strip()
-# Multi-market: Binance public crypto, Twelve Data for forex, metals,
-# US stocks and indices.
+# Multi-market: Binance public crypto/EURUSD proxy, Twelve Data for other
+# forex pairs, metals, US stocks and indices.
 # Pair names follow Quotex/Pocket style for familiarity; data is real-market
 # public candles (Binance/Twelve Data), NOT broker OTC feed, and no login is used.
 MARKETS = {
@@ -117,7 +118,7 @@ MARKETS = {
  "SOLUSDT": {"label":"SOL/USDT (Binance)","group":"🟡 Binance Crypto","binance":"SOLUSDT"},
  "XRPUSDT": {"label":"XRP/USDT (Binance)","group":"🟡 Binance Crypto","binance":"XRPUSDT"},
  "DOGEUSDT": {"label":"DOGE/USDT (Binance)","group":"🟡 Binance Crypto","binance":"DOGEUSDT"},
- "EURUSD": {"label":"EUR/USD","group":"💱 USD Forex (Quotex/Pocket style)","td":"EUR/USD"},
+ "EURUSD": {"label":"EUR/USD proxy — Binance EUR/USDT (not spot Forex)","group":"💱 USD Forex proxy (Binance)","binance":"EURUSDT"},
  "GBPUSD": {"label":"GBP/USD","group":"💱 USD Forex (Quotex/Pocket style)","td":"GBP/USD"},
  "USDJPY": {"label":"USD/JPY","group":"💱 USD Forex (Quotex/Pocket style)","td":"USD/JPY"},
  "AUDUSD": {"label":"AUD/USD","group":"💱 USD Forex (Quotex/Pocket style)","td":"AUD/USD"},
@@ -137,12 +138,11 @@ MARKETS = {
 if SYMBOL not in MARKETS: SYMBOL = "DXY"
 
 def market_weekend_status(market, now=None):
-    """Weekend badge for non-crypto markets.
+    """Weekend badge for market feeds that observe traditional closures.
 
-    Binance crypto trades 24/7. Forex/metals/stocks/indices/DXY are
-    closed over the weekend (UTC Sat/Sun), so any candle then is the
-    last Friday close -- stale, not a live signal. The badge says so
-    plainly instead of letting an old signal look live.
+    Binance-backed markets trade 24/7, including the EUR/USDT proxy.
+    Twelve Data forex/metals/stocks/indices/DXY feeds close over weekends
+    (UTC Sat/Sun), so their candles can be stale Friday closes.
     """
     cfg = MARKETS.get(market, {})
     if "binance" in cfg:
@@ -401,7 +401,7 @@ RSI <b>{{ s.rsi }}</b> · MACD <b>{{ s.macd_hist }}</b> · Stoch <b>{{ s.stoch }
 {% else %}
 <div class="notice">Set CONTROL_SECRET in environment variables to enable protected Start/Stop controls.</div>
 {% endif %}
-<div class="notice"><b>Data:</b> Binance public klines (crypto) + Twelve Data candles (USD forex, metals, stocks, indices; API key required). Quotex/Pocket pair names only for familiarity; no login, no OTC feed. AI ensemble + walk-forward backtest shown; no accuracy is guaranteed. <b>Settlement:</b> entry close vs close at 2-min expiry. Session stats reset when the server restarts.<br>⚠ Educational signals only — past accuracy does not guarantee future results or profit. Trade at your own risk.</div>
+<div class="notice"><b>Data:</b> Binance public klines (crypto + EUR/USDT proxy for EUR/USD) + Twelve Data candles (other forex, metals, stocks, indices; API key required). EUR/USDT is not spot Forex and may differ from Quotex/Pocket prices. No broker login or OTC feed. AI ensemble + walk-forward backtest shown; no accuracy is guaranteed. <b>Settlement:</b> entry close vs close at 2-min expiry. Session stats reset when the server restarts.<br>⚠ Educational signals only — past accuracy does not guarantee future results or profit. Trade at your own risk.</div>
 <div class="footer">{{ developer }} · {{ project_name }}</div>
 </div>
 </body></html>

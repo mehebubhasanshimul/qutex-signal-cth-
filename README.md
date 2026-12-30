@@ -1,4 +1,4 @@
-# Qutex Signal CTH v2.9.4 — Multi-Market (Binance + USD Forex + Stocks)
+# Qutex Signal CTH v2.9.5 — Multi-Market (Binance + USD Forex + Stocks)
 
 AI-ensemble signal + accuracy dashboard by `@SHADOW_JOKER_CTH` ·
 MEHEBUB HASAN SHIMUL · CYBER TEAM HELP.
@@ -7,15 +7,16 @@ MEHEBUB HASAN SHIMUL · CYBER TEAM HELP.
 - 🇺🇸 US Dollar Index (DXY)
 - 🟡 Binance public crypto: BTC, ETH, BNB, SOL, XRP, DOGE (USDT pairs,
   public klines via data-api.binance.vision, no API key/login)
-- 💱 USD Forex: EUR/USD, GBP/USD, USD/JPY, AUD/USD, USD/CAD, USD/CHF
-  (Quotex/Pocket-style pair names; Twelve Data API)
+- 💱 EUR/USD proxy from Binance EUR/USDT (no key; not spot Forex), plus
+  GBP/USD, USD/JPY, AUD/USD, USD/CAD, USD/CHF via Twelve Data
 - 🥇 Gold XAU/USD, Silver XAG/USD
 - 📈 US Stocks: AAPL, TSLA, NVDA, MSFT, AMZN
 - 📊 Indices: S&P 500, Nasdaq 100, Dow Jones
 
 No broker login/password/SSID, no trade execution, no OTC feed —
-data is real-market candle data. Binance crypto needs no key; Twelve Data
-requires `TWELVEDATA_API_KEY` for forex, metals, stocks, indices and DXY.
+data is real-market candle data. Binance crypto and the EUR/USDT proxy need
+no key; Twelve Data requires `TWELVEDATA_API_KEY` for other forex, metals,
+stocks, indices and DXY.
 Forex/stock/index markets close weekends/holidays; Binance crypto trades 24/7.
 
 ## Features
@@ -30,7 +31,8 @@ Forex/stock/index markets close weekends/holidays; Binance crypto trades 24/7.
 
 Env: `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID=@qutexsignalcth`,
 `QUTEX_SYMBOL=EURUSD` (primary engine market), optional `CONTROL_SECRET`,
-`TWELVEDATA_API_KEY` (required for non-crypto markets), `PUBLIC_BASE_URL`.
+`TWELVEDATA_API_KEY` (optional; required for other non-crypto markets),
+`PUBLIC_BASE_URL`.
 
 ## v2.9.0 — Multi-market (2026-12-20)
 - Binance public candles + USD forex + metals + US stocks/indices added
@@ -72,3 +74,8 @@ Env: `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID=@qutexsignalcth`,
   Data is now the sole source for forex, metals, stocks, indices and DXY.
 - Added UTC-normalized Twelve Data candles, provider-specific interval
   mapping, and a clear configuration error when its required API key is missing.
+
+## v2.9.5 — Keyless EUR/USD proxy (2026-12-30)
+- Route the primary EUR/USD signal through Binance EUR/USDT public candles.
+- Clearly label it as a proxy, not spot Forex; all other Twelve Data markets
+  still require the optional API key.
