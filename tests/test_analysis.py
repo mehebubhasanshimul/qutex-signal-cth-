@@ -1,11 +1,20 @@
 import os
 import unittest
+from unittest.mock import Mock, patch
 
 import pandas as pd
 
 os.environ.setdefault("QUTEX_DISABLE_ENGINE", "1")
 
-from main import ensemble_scores, evaluate_settlement, signal_expired
+from main import (
+    MARKETS,
+    ensemble_scores,
+    evaluate_settlement,
+    fetch_twelvedata_klines,
+    generate_signal,
+    market_sources,
+    signal_expired,
+)
 
 
 class EnsembleScoreTests(unittest.TestCase):
@@ -64,6 +73,49 @@ class SignalExpiryTests(unittest.TestCase):
         now = pd.Timestamp("2026-12-30 12:01:00", tz="UTC")
 
         self.assertFalse(signal_expired(candle_time, now))
+
+
+class MarketDataProviderTests(unittest.TestCase):
+    def test_crypto_uses_binance_and_forex_uses_twelve_data(self):
+        self.assertEqual(
+            market_sources(MARKETS["BTCUSDT"])[0][0],
+            "Binance",
+        )
+        self.assertEqual(
+            market_sources(MARKETS["EURUSD"])[0][0],
+            "Twelve Data",
+        )
+
+    def test_non_crypto_signal_requires_twelve_data_key(self):
+        with patch("main.TWELVEDATA_API_KEY", ""):
+            signal, error = generate_signal("EURUSD")
+
+        self.assertIsNone(signal)
+        self.assertIn("TWELVEDATA_API_KEY", error)
+
+    @patch("main.requests.get")
+    def test_twelve_data_candles_are_normalized_to_utc(self, get):
+        response = Mock()
+        response.raise_for_status.return_value = None
+        response.json.return_value = {
+            "values": [
+                {"datetime": "2026-12-30 12:01:00", "open": "1.1",
+                 "high": "1.2", "low": "1.0", "close": "1.15", "volume": "5"},
+                {"datetime": "2026-12-30 12:00:00", "open": "1.0",
+                 "high": "1.1", "low": "0.9", "close": "1.05", "volume": "4"},
+            ]
+        }
+        get.return_value = response
+
+        with patch("main.TWELVEDATA_API_KEY", "test-key"):
+            candles = fetch_twelvedata_klines(
+                "1m", 2, MARKETS["EURUSD"]
+            )
+
+        self.assertEqual(str(candles.index.tz), "UTC")
+        self.assertEqual(candles["Close"].tolist(), [1.05, 1.15])
+        self.assertEqual(get.call_args.kwargs["params"]["timezone"], "UTC")
+        self.assertEqual(get.call_args.kwargs["params"]["interval"], "1min")
 
 
 if __name__ == "__main__":

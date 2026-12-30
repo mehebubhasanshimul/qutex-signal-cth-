@@ -1,4 +1,4 @@
-# Qutex Signal CTH v2.9.3 — Multi-Market (Binance + USD Forex + Stocks)
+# Qutex Signal CTH v2.9.4 — Multi-Market (Binance + USD Forex + Stocks)
 
 AI-ensemble signal + accuracy dashboard by `@SHADOW_JOKER_CTH` ·
 MEHEBUB HASAN SHIMUL · CYBER TEAM HELP.
@@ -8,15 +8,15 @@ MEHEBUB HASAN SHIMUL · CYBER TEAM HELP.
 - 🟡 Binance public crypto: BTC, ETH, BNB, SOL, XRP, DOGE (USDT pairs,
   public klines via data-api.binance.vision, no API key/login)
 - 💱 USD Forex: EUR/USD, GBP/USD, USD/JPY, AUD/USD, USD/CAD, USD/CHF
-  (Quotex/Pocket-style pair names; Yahoo public candles)
+  (Quotex/Pocket-style pair names; Twelve Data API)
 - 🥇 Gold XAU/USD, Silver XAG/USD
 - 📈 US Stocks: AAPL, TSLA, NVDA, MSFT, AMZN
 - 📊 Indices: S&P 500, Nasdaq 100, Dow Jones
 
 No broker login/password/SSID, no trade execution, no OTC feed —
-data is real-market public candles. Twelve Data only if
-`TWELVEDATA_API_KEY` is set. Forex/stock/index markets close
-weekends/holidays; Binance crypto trades 24/7.
+data is real-market candle data. Binance crypto needs no key; Twelve Data
+requires `TWELVEDATA_API_KEY` for forex, metals, stocks, indices and DXY.
+Forex/stock/index markets close weekends/holidays; Binance crypto trades 24/7.
 
 ## Features
 - `/api/markets`, `/api/analysis?market=BTCUSDT`, `/api/scan` board
@@ -30,7 +30,7 @@ weekends/holidays; Binance crypto trades 24/7.
 
 Env: `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID=@qutexsignalcth`,
 `QUTEX_SYMBOL=EURUSD` (primary engine market), optional `CONTROL_SECRET`,
-`TWELVEDATA_API_KEY`, `PUBLIC_BASE_URL`.
+`TWELVEDATA_API_KEY` (required for non-crypto markets), `PUBLIC_BASE_URL`.
 
 ## v2.9.0 — Multi-market (2026-12-20)
 - Binance public candles + USD forex + metals + US stocks/indices added
@@ -49,8 +49,8 @@ Env: `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID=@qutexsignalcth`,
 ## v2.9.2 — Data freshness / stale-signal guard (2026-12-23)
 - Every analysis (`/api/analysis`, `/api/scan`, dashboard card) now shows
   the newest candle's age and Dhaka time with a freshness badge:
-  🟢 Live data (≤3 min), 🟡 Delayed data (≤30 min — DXY/gold via Yahoo
-  run ~10 min behind), 🔴 Stale data (>30 min — market closed/holiday,
+  🟢 Live data (≤3 min), 🟡 Delayed data (≤30 min), 🔴 Stale data
+  (>30 min — market closed/holiday,
   e.g. US stocks overnight returning the last close for hours).
 - The engine never sends a Telegram signal built on a stale candle
   (>30 min old); it waits and retries instead. This also covers
@@ -65,4 +65,10 @@ Env: `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID=@qutexsignalcth`,
   that candle, the result is UNAVAILABLE rather than a false result from an
   earlier price.
 - The engine skips signals whose 2-minute expiry has already passed, which
-  can happen with delayed Yahoo Finance candles.
+  can happen with delayed provider candles.
+
+## v2.9.4 — Yahoo-free market data (2026-12-30)
+- Removed Yahoo Finance. Binance remains the no-key crypto source; Twelve
+  Data is now the sole source for forex, metals, stocks, indices and DXY.
+- Added UTC-normalized Twelve Data candles, provider-specific interval
+  mapping, and a clear configuration error when its required API key is missing.

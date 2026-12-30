@@ -18,7 +18,7 @@ from flask import Flask, Response, render_template_string, request, redirect, ur
 # =========================================================
 
 PROJECT_NAME = "Qutex Signal CTH"
-VERSION = "2.9.3"
+VERSION = "2.9.4"
 DEVELOPER_CREDIT = "@SHADOW_JOKER_CTH"
 
 TELEGRAM_BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
@@ -97,41 +97,42 @@ def make_direction_gif(up=True):
     _gif_cache[up] = buf.getvalue()
     return _gif_cache[up]
 
-# Free public candle API (no key): Yahoo Finance. Twelve Data is used
-# only if TWELVEDATA_API_KEY is set.
+# Binance provides public crypto candles; Twelve Data serves other markets.
 SYMBOL = os.getenv("QUTEX_SYMBOL", "EURUSD")
 EXPIRY_SECONDS = 120
 LOOP_PAUSE_SECONDS = 60
 DATA_INTERVAL = "1m"
 TIMEFRAMES = ["1m", "5m", "15m"]
+TWELVEDATA_INTERVALS = {"1m": "1min", "5m": "5min", "15m": "15min"}
 TWELVEDATA_API_KEY = os.getenv("TWELVEDATA_API_KEY", "").strip()
-# Multi-market: Binance public crypto, USD forex, metals, US stocks/indices.
+# Multi-market: Binance public crypto, Twelve Data for forex, metals,
+# US stocks and indices.
 # Pair names follow Quotex/Pocket style for familiarity; data is real-market
-# public candles (Binance/Yahoo), NOT broker OTC feed, and no login is used.
+# public candles (Binance/Twelve Data), NOT broker OTC feed, and no login is used.
 MARKETS = {
- "DXY": {"label":"🇺🇸 US Dollar Index (DXY) — US USD","group":"🇺🇸 US USD Index","yahoo":"DX-Y.NYB","td":"DXY"},
+ "DXY": {"label":"🇺🇸 US Dollar Index (DXY) — US USD","group":"🇺🇸 US USD Index","td":"DXY"},
  "BTCUSDT": {"label":"₿ BTC/USDT (Binance)","group":"🟡 Binance Crypto","binance":"BTCUSDT"},
  "ETHUSDT": {"label":"Ξ ETH/USDT (Binance)","group":"🟡 Binance Crypto","binance":"ETHUSDT"},
  "BNBUSDT": {"label":"BNB/USDT (Binance)","group":"🟡 Binance Crypto","binance":"BNBUSDT"},
  "SOLUSDT": {"label":"SOL/USDT (Binance)","group":"🟡 Binance Crypto","binance":"SOLUSDT"},
  "XRPUSDT": {"label":"XRP/USDT (Binance)","group":"🟡 Binance Crypto","binance":"XRPUSDT"},
  "DOGEUSDT": {"label":"DOGE/USDT (Binance)","group":"🟡 Binance Crypto","binance":"DOGEUSDT"},
- "EURUSD": {"label":"EUR/USD","group":"💱 USD Forex (Quotex/Pocket style)","yahoo":"EURUSD=X","td":"EUR/USD"},
- "GBPUSD": {"label":"GBP/USD","group":"💱 USD Forex (Quotex/Pocket style)","yahoo":"GBPUSD=X","td":"GBP/USD"},
- "USDJPY": {"label":"USD/JPY","group":"💱 USD Forex (Quotex/Pocket style)","yahoo":"JPY=X","td":"USD/JPY"},
- "AUDUSD": {"label":"AUD/USD","group":"💱 USD Forex (Quotex/Pocket style)","yahoo":"AUDUSD=X","td":"AUD/USD"},
- "USDCAD": {"label":"USD/CAD","group":"💱 USD Forex (Quotex/Pocket style)","yahoo":"CAD=X","td":"USD/CAD"},
- "USDCHF": {"label":"USD/CHF","group":"💱 USD Forex (Quotex/Pocket style)","yahoo":"CHF=X","td":"USD/CHF"},
- "XAUUSD": {"label":"🥇 Gold XAU/USD","group":"🥇 Metals USD","yahoo":"GC=F","td":"XAU/USD"},
- "XAGUSD": {"label":"🥈 Silver XAG/USD","group":"🥇 Metals USD","yahoo":"SI=F","td":"XAG/USD"},
- "AAPL": {"label":"🍎 Apple (AAPL)","group":"📈 US Stocks","yahoo":"AAPL","td":"AAPL"},
- "TSLA": {"label":"🚗 Tesla (TSLA)","group":"📈 US Stocks","yahoo":"TSLA","td":"TSLA"},
- "NVDA": {"label":"💚 NVIDIA (NVDA)","group":"📈 US Stocks","yahoo":"NVDA","td":"NVDA"},
- "MSFT": {"label":"Microsoft (MSFT)","group":"📈 US Stocks","yahoo":"MSFT","td":"MSFT"},
- "AMZN": {"label":"Amazon (AMZN)","group":"📈 US Stocks","yahoo":"AMZN","td":"AMZN"},
- "SPX": {"label":"S&P 500","group":"📊 US Indices","yahoo":"^GSPC","td":"SPX"},
- "NASDAQ": {"label":"Nasdaq 100","group":"📊 US Indices","yahoo":"^NDX","td":"NDX"},
- "DOW": {"label":"Dow Jones","group":"📊 US Indices","yahoo":"^DJI","td":"DJI"},
+ "EURUSD": {"label":"EUR/USD","group":"💱 USD Forex (Quotex/Pocket style)","td":"EUR/USD"},
+ "GBPUSD": {"label":"GBP/USD","group":"💱 USD Forex (Quotex/Pocket style)","td":"GBP/USD"},
+ "USDJPY": {"label":"USD/JPY","group":"💱 USD Forex (Quotex/Pocket style)","td":"USD/JPY"},
+ "AUDUSD": {"label":"AUD/USD","group":"💱 USD Forex (Quotex/Pocket style)","td":"AUD/USD"},
+ "USDCAD": {"label":"USD/CAD","group":"💱 USD Forex (Quotex/Pocket style)","td":"USD/CAD"},
+ "USDCHF": {"label":"USD/CHF","group":"💱 USD Forex (Quotex/Pocket style)","td":"USD/CHF"},
+ "XAUUSD": {"label":"🥇 Gold XAU/USD","group":"🥇 Metals USD","td":"XAU/USD"},
+ "XAGUSD": {"label":"🥈 Silver XAG/USD","group":"🥇 Metals USD","td":"XAG/USD"},
+ "AAPL": {"label":"🍎 Apple (AAPL)","group":"📈 US Stocks","td":"AAPL"},
+ "TSLA": {"label":"🚗 Tesla (TSLA)","group":"📈 US Stocks","td":"TSLA"},
+ "NVDA": {"label":"💚 NVIDIA (NVDA)","group":"📈 US Stocks","td":"NVDA"},
+ "MSFT": {"label":"Microsoft (MSFT)","group":"📈 US Stocks","td":"MSFT"},
+ "AMZN": {"label":"Amazon (AMZN)","group":"📈 US Stocks","td":"AMZN"},
+ "SPX": {"label":"S&P 500","group":"📊 US Indices","td":"SPX"},
+ "NASDAQ": {"label":"Nasdaq 100","group":"📊 US Indices","td":"NDX"},
+ "DOW": {"label":"Dow Jones","group":"📊 US Indices","td":"DJI"},
 }
 if SYMBOL not in MARKETS: SYMBOL = "DXY"
 
@@ -157,9 +158,8 @@ def market_weekend_status(market, now=None):
 def all_market_statuses(now=None):
     return {k: market_weekend_status(k, now) for k in MARKETS}
 
-# Data freshness (v2.9.2): some public feeds are delayed (DXY/gold via
-# Yahoo run ~10 min behind) and closed markets (US stocks overnight,
-# holidays) keep returning the last close for hours. A signal computed
+# Data freshness (v2.9.2): public feeds can be delayed, and closed markets
+# (US stocks overnight, holidays) can return the last close for hours. A signal computed
 # from an hours-old candle must never look live, so every analysis now
 # carries the candle's age and the engine refuses to send stale signals.
 FRESH_MAX_SECONDS = 180        # <= 3 min: live
@@ -401,7 +401,7 @@ RSI <b>{{ s.rsi }}</b> · MACD <b>{{ s.macd_hist }}</b> · Stoch <b>{{ s.stoch }
 {% else %}
 <div class="notice">Set CONTROL_SECRET in environment variables to enable protected Start/Stop controls.</div>
 {% endif %}
-<div class="notice"><b>Data:</b> Binance public klines (crypto) + Yahoo Finance public candles (USD forex, metals, stocks, indices). Quotex/Pocket pair names only for familiarity; no login, no OTC feed. AI ensemble + walk-forward backtest shown; no accuracy is guaranteed. <b>Settlement:</b> entry close vs close at 2-min expiry. Session stats reset when the server restarts.<br>⚠ Educational signals only — past accuracy does not guarantee future results or profit. Trade at your own risk.</div>
+<div class="notice"><b>Data:</b> Binance public klines (crypto) + Twelve Data candles (USD forex, metals, stocks, indices; API key required). Quotex/Pocket pair names only for familiarity; no login, no OTC feed. AI ensemble + walk-forward backtest shown; no accuracy is guaranteed. <b>Settlement:</b> entry close vs close at 2-min expiry. Session stats reset when the server restarts.<br>⚠ Educational signals only — past accuracy does not guarantee future results or profit. Trade at your own risk.</div>
 <div class="footer">{{ developer }} · {{ project_name }}</div>
 </div>
 </body></html>
@@ -496,43 +496,35 @@ def send_telegram(text, animation_url=None):
 def _df_from_rows(rows):
     df = pd.DataFrame(rows)
     df["Datetime"] = pd.to_datetime(df["_open_ms"], unit="ms", utc=True)
-    df.set_index("Datetime", inplace=True)
-    df.drop(columns=["_open_ms"], inplace=True)
+    df = df.set_index("Datetime").drop(columns=["_open_ms"])
     return df[~df.index.duplicated(keep="last")].sort_index()
 
 def fetch_twelvedata_klines(interval="1m", limit=100, cfg=None):
     if not TWELVEDATA_API_KEY:
         return None
+    td_interval = TWELVEDATA_INTERVALS.get(interval)
+    if not td_interval:
+        raise ValueError(f"Unsupported Twelve Data interval: {interval}")
     r = requests.get("https://api.twelvedata.com/time_series",
-                     params={"symbol": cfg.get("td","DXY"), "interval": interval,
-                             "outputsize": limit, "apikey": TWELVEDATA_API_KEY}, timeout=15)
+                     params={"symbol": cfg.get("td","DXY"), "interval": td_interval,
+                             "outputsize": limit, "timezone": "UTC",
+                             "apikey": TWELVEDATA_API_KEY}, timeout=15)
     r.raise_for_status()
     vals = r.json().get("values", [])
-    rows = [{"Open": float(k["open"]), "High": float(k["high"]), "Low": float(k["low"]),
-             "Close": float(k["close"]), "Volume": float(k.get("volume") or 0),
-             "_open_ms": int(pd.Timestamp(k["datetime"], tz="UTC").timestamp() * 1000)}
-            for k in reversed(vals)]
-    return _df_from_rows(rows) if rows else None
-
-def fetch_yahoo_klines(interval="1m", limit=300, cfg=None):
-    rng = {"1m": "2d", "5m": "5d", "15m": "1mo"}[interval]
-    r = requests.get(f"https://query1.finance.yahoo.com/v8/finance/chart/{cfg['yahoo']}",
-                     params={"interval": interval, "range": rng}, timeout=15,
-                     headers={"User-Agent": "Mozilla/5.0 QutexSignalCTH/2.3"})
-    r.raise_for_status()
-    res = (r.json().get("chart", {}).get("result") or [None])[0]
-    if not res or not res.get("timestamp"):
-        return None
-    q = res["indicators"]["quote"][0]
     rows = []
-    for i, ts in enumerate(res["timestamp"]):
-        if None in (q["open"][i], q["high"][i], q["low"][i], q["close"][i]):
-            continue
-        rows.append({"Open": float(q["open"][i]), "High": float(q["high"][i]),
-                     "Low": float(q["low"][i]), "Close": float(q["close"][i]),
-                     "Volume": float(q.get("volume", [0]*len(res["timestamp"]))[i] or 0),
-                     "_open_ms": int(ts) * 1000})
-    return _df_from_rows(rows[-limit:]) if rows else None
+    for candle in reversed(vals):
+        candle_time = pd.Timestamp(candle["datetime"])
+        if candle_time.tzinfo is None:
+            candle_time = candle_time.tz_localize("UTC")
+        else:
+            candle_time = candle_time.tz_convert("UTC")
+        rows.append({
+            "Open": float(candle["open"]), "High": float(candle["high"]),
+            "Low": float(candle["low"]), "Close": float(candle["close"]),
+            "Volume": float(candle.get("volume") or 0),
+            "_open_ms": int(candle_time.timestamp() * 1000),
+        })
+    return _df_from_rows(rows) if rows else None
 
 def fetch_binance_klines(interval="1m", limit=300, cfg=None):
     """Binance PUBLIC klines, no API key/login. data-api mirror avoids geo 451."""
@@ -556,11 +548,10 @@ def fetch_binance_klines(interval="1m", limit=300, cfg=None):
 def market_sources(cfg):
     if cfg.get("binance"):
         return [("Binance", fetch_binance_klines)]
-    return [("Yahoo", fetch_yahoo_klines), ("TwelveData", fetch_twelvedata_klines)]
+    return [("Twelve Data", fetch_twelvedata_klines)]
 
 def fetch_candles(interval="1m", limit=300, market=None):
-    """Ensemble candles: median OHLC across free public sources aligned by time.
-    Falls back to the first healthy source; never uses Binance."""
+    """Fetch crypto candles from Binance and other candles from Twelve Data."""
     cfg = MARKETS.get(market or SYMBOL, MARKETS[SYMBOL])
     started = time.monotonic(); frames = []; used = []
     for name, fn in market_sources(cfg):
@@ -678,6 +669,8 @@ def backtest_win_rate(df, horizon=2):
 
 def generate_signal(market=None):
     market = market if market in MARKETS else SYMBOL
+    if not MARKETS[market].get("binance") and not TWELVEDATA_API_KEY:
+        return None, "TWELVEDATA_API_KEY is required for non-crypto markets"
     raw, source = fetch_candles("1m", 720, market)
     if raw is None:
         return None, "Market data unavailable"
