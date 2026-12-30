@@ -29,7 +29,7 @@ weekends/holidays; Binance crypto trades 24/7.
 - Sanitized errors; tokens never reach dashboard/API/logs.
 
 Env: `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID=@qutexsignalcth`,
-`QUTEX_SYMBOL=DXY` (primary engine market), optional `CONTROL_SECRET`,
+`QUTEX_SYMBOL=EURUSD` (primary engine market), optional `CONTROL_SECRET`,
 `TWELVEDATA_API_KEY`, `PUBLIC_BASE_URL`.
 
 ## v2.9.0 — Multi-market (2026-12-20)

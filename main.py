@@ -99,7 +99,7 @@ def make_direction_gif(up=True):
 
 # Free public candle API (no key): Yahoo Finance. Twelve Data is used
 # only if TWELVEDATA_API_KEY is set.
-SYMBOL = os.getenv("QUTEX_SYMBOL", "DXY")
+SYMBOL = os.getenv("QUTEX_SYMBOL", "EURUSD")
 EXPIRY_SECONDS = 120
 LOOP_PAUSE_SECONDS = 60
 DATA_INTERVAL = "1m"
