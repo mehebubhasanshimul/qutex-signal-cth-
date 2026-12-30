@@ -18,7 +18,7 @@ from flask import Flask, Response, render_template_string, request, redirect, ur
 # =========================================================
 
 PROJECT_NAME = "Qutex Signal CTH"
-VERSION = "2.9.2"
+VERSION = "2.9.3"
 DEVELOPER_CREDIT = "@SHADOW_JOKER_CTH"
 
 TELEGRAM_BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
@@ -191,6 +191,16 @@ def data_freshness(candle_time, now=None):
         "candle_time_utc": ct.astimezone(timezone.utc).strftime("%Y-%m-%d %H:%M UTC"),
         "candle_time_dhaka": dhaka.strftime("%Y-%m-%d %H:%M") + " Dhaka",
     }
+
+def signal_expired(candle_time, now=None):
+    """Return whether the candle-based signal expiry has already passed."""
+    ct = candle_time.to_pydatetime() if hasattr(candle_time, "to_pydatetime") else candle_time
+    if ct.tzinfo is None:
+        ct = ct.replace(tzinfo=timezone.utc)
+    now = now or datetime.now(timezone.utc)
+    if now.tzinfo is None:
+        now = now.replace(tzinfo=timezone.utc)
+    return ct + timedelta(seconds=EXPIRY_SECONDS) <= now
 
 logging.basicConfig(
     level=os.getenv("LOG_LEVEL", "INFO"),
@@ -647,7 +657,7 @@ def ensemble_scores(data):
         (sgn(data["Close"] >= data["EMA_Slow"]), 12),
         (sgn(data["ROC"] >= 0), 10),
         (sgn(data["Close"] >= data["VWAP"]), 8),
-        (np.where(data["BB_Pct"] < 0.15, 1.0, np.where(data["BB_Pct"] > 0.85, -1.0, sgn(data["BB_Pct"] >= 0.5))), 8),
+        (np.where(data["BB_Pct"] < 0.15, -1.0, np.where(data["BB_Pct"] > 0.85, 1.0, sgn(data["BB_Pct"] >= 0.5))), 8),
     ]
     # 2-minute horizon is mean-reverting in walk-forward tests, so the
     # ensemble is traded contrarian (overbought -> PUT, oversold -> CALL).
@@ -738,12 +748,8 @@ def evaluate_settlement(entry_price, direction, df, expiry_time):
     target_open = expiry_time - pd.Timedelta(seconds=60)
     candle = df[df.index == target_open]
     if candle.empty:
-        past = df[df.index <= target_open]
-        if past.empty:
-            return "UNAVAILABLE", entry_price, 0.0
-        exit_price = float(past.iloc[-1]["Close"])
-    else:
-        exit_price = float(candle.iloc[0]["Close"])
+        return "UNAVAILABLE", entry_price, 0.0
+    exit_price = float(candle.iloc[0]["Close"])
 
     diff = exit_price - entry_price
     if abs(diff) < 1e-12:
@@ -796,6 +802,14 @@ def background_engine():
                         f"Stale data ({sig['data_age_minutes']} min old, candle "
                         f"{sig['candle_time_dhaka']}) — market closed or feed "
                         "delayed; stale signal not sent.")
+                stop_event.wait(60)
+                continue
+
+            if signal_expired(sig["candle_time"]):
+                with state_lock:
+                    engine_state["last_error"] = (
+                        "Signal expiry already passed for this delayed candle; "
+                        "expired signal not sent.")
                 stop_event.wait(60)
                 continue
 

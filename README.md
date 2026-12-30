@@ -1,4 +1,4 @@
-# Qutex Signal CTH v2.9.2 — Multi-Market (Binance + USD Forex + Stocks)
+# Qutex Signal CTH v2.9.3 — Multi-Market (Binance + USD Forex + Stocks)
 
 AI-ensemble signal + accuracy dashboard by `@SHADOW_JOKER_CTH` ·
 MEHEBUB HASAN SHIMUL · CYBER TEAM HELP.
@@ -57,3 +57,12 @@ Env: `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID=@qutexsignalcth`,
   weekday holidays (e.g. Christmas) that the weekend badge cannot.
 - Telegram signals now carry the data-freshness line. No accuracy or
   profit is guaranteed; delayed/stale labels are shown honestly.
+
+## v2.9.3 — Signal and settlement correctness (2026-12-30)
+- Corrected the Bollinger vote direction for the mean-reversion ensemble:
+  oversold supports CALL and overbought supports PUT.
+- Settlement now requires the exact expiry candle. If the feed is missing
+  that candle, the result is UNAVAILABLE rather than a false result from an
+  earlier price.
+- The engine skips signals whose 2-minute expiry has already passed, which
+  can happen with delayed Yahoo Finance candles.
